@@ -1,0 +1,3 @@
+[submodule "data/-f"]
+	path = data/-f
+	url = https://github.com/villmow/datasets_knowledge_embedding.git
