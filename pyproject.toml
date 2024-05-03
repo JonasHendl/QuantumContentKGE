@@ -16,6 +16,8 @@ cryptography = "^42.0.5"
 qiskit = "^1.0.2"
 qiskit-machine-learning = "^0.7.2"
 pennylane = "^0.35.1"
+sentence-transformers = "^2.7.0"
+umap-learn = "^0.5.6"
 
 
 
