@@ -18,7 +18,7 @@ qiskit-machine-learning = "^0.7.2"
 pennylane = "^0.35.1"
 sentence-transformers = "^2.7.0"
 umap-learn = "^0.5.6"
-black = "^24.4.2"
+black = {extras = ["jupyter"], version = "^24.4.2"}
 pykeen = "^1.10.2"
 scikit-learn = "^1.4.2"
 
@@ -26,6 +26,7 @@ scikit-learn = "^1.4.2"
 
 [tool.poetry.group.dev.dependencies]
 pykeen = "^1.10.2"
+isort = "^5.13.2"
 
 [build-system]
 requires = ["poetry-core"]
