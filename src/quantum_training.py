@@ -10,22 +10,28 @@ import torch
 from pennylane.templates import AmplitudeEmbedding
 
 
+embedded_triple = Tuple[np.ndarray, np.ndarray, np.ndarray]
+
 class CustomTripleLoader:
     def __init__(self, data_path: str) -> None:
-        self.data = pd.read_csv(data_path)
+        self.data = np.load(data_path)
 
     def __len__(self) -> int:
         return self.data.shape[0]
 
-    def __getitem__(self, idx: int) -> Tuple[np.ndarray, np.ndarray]:
+    def __getitem__(
+        self, idx: int
+    ) -> Tuple[embedded_triple, int]:
+        embedding_length = int((self.data.shape[1] - 1) / 3)
+        head, relation, tail = (
+            self.data[idx, 0:embedding_length],
+            self.data[idx, embedding_length : embedding_length * 2],
+            self.data[idx, embedding_length * 2 : embedding_length * 3],
+        )
+        return (head, relation, tail), self.data[idx, -1]
 
-        return self.data.iloc[idx, 2].values, self.data.iloc[idx, 3].values
 
-
-torch.set_default_dtype("torch.cuda.FloatTensor")
-
-
-class QuantumTraining:
+class QuantumSimulation:
     def __init__(self, head, tail, config: ModellingConfig):
         self.head = (
             torch.from_numpy(head).to("cuda").requires_grad_(False)
@@ -71,10 +77,12 @@ class QuantumTraining:
         qml.Hadamard(wires=ancilla_qubit)
         return qml.expval(qml.PauliZ((ancilla_qubit)))
 
-    def predict(self, triple) -> torch.FloatTensor:
+    def forward(self, triple) -> torch.FloatTensor:
         q_node = qml.QNode(self.circuit, self.dev, interface="torch")
         return qml.transforms.broadcast_expand(q_node)
 
+
+class QuantumTraining:
     def cost_fn(self, prediction, ground_truth) -> torch.FloatTensor:
         return torch.abs(prediction - ground_truth) ** (2 * self.kappa)
 
@@ -90,7 +98,7 @@ class QuantumTraining:
                 self.opt.zero_grad()
 
                 # forward + backward + optimize
-                outputs = self.predict()
+                outputs = self.forward()
                 loss = self.cost_fn(outputs, labels)
                 loss.backward()
                 self.opt.step()
@@ -101,8 +109,6 @@ class QuantumTraining:
                     print(f"[{epoch + 1}, {i + 1:5d}] loss: {running_loss / 2000:.3f}")
                     running_loss = 0.0
 
-
-example_circle = QuantumTraining(head, tail, config)
 
 """
     def cost(self, ground_truth: float) -> torch.FloatTensor:
