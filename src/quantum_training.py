@@ -7,58 +7,55 @@ from pennylane import CVNeuralNetLayers
 from functools import partial
 from src.preprocessing import ModellingConfig
 import torch
+from torch import Tensor
 from pennylane.templates import AmplitudeEmbedding
 
 
-embedded_triple = Tuple[np.ndarray, np.ndarray, np.ndarray]
+embedded_triple = Tuple[Tensor, Tensor, Tensor]
+
 
 class CustomTripleLoader:
     def __init__(self, data_path: str) -> None:
-        self.data = np.load(data_path)
+        data = np.load(data_path)
+        self.data = torch.from_numpy(data).to("cuda").requires_grad_(False)
+        self.embedding_length = int((self.data.shape[1] - 1) / 3)
 
     def __len__(self) -> int:
         return self.data.shape[0]
 
     def __getitem__(
         self, idx: int
-    ) -> Tuple[embedded_triple, int]:
-        embedding_length = int((self.data.shape[1] - 1) / 3)
+    ) -> Tuple[embedded_triple, Tensor]:
+
         head, relation, tail = (
-            self.data[idx, 0:embedding_length],
-            self.data[idx, embedding_length : embedding_length * 2],
-            self.data[idx, embedding_length * 2 : embedding_length * 3],
+            self.data[idx, 0:self.embedding_length],
+            self.data[idx, self.embedding_length : self.embedding_length * 2],
+            self.data[idx, self.embedding_length * 2 : self.embedding_length * 3],
         )
         return (head, relation, tail), self.data[idx, -1]
 
 
 class QuantumSimulation:
-    def __init__(self, head, tail, config: ModellingConfig):
-        self.head = (
-            torch.from_numpy(head).to("cuda").requires_grad_(False)
-        )  # refactor to use trianloader
-        self.tail = torch.from_numpy(tail).to("cuda").requires_grad_(False)
+    def __init__(self, config: ModellingConfig):
         self.N = int(np.log2(config.target_dim_digital))
-        self.full_wire_range = [*range(1, self.N + 1)]
-        self.dev = qml.device("default.qubit", wires=self.full_wire_range)
-        shape = qml.StronglyEntanglingLayers.shape(n_layers=2, n_wires=self.N)
-        self.head_weights = torch.rand(size=shape, requires_grad=True)
-        self.tail_weights = torch.rand(size=shape, requires_grad=True)
-        self.kappa = 1
-
-        self.opt = torch.optim.Adam([self.weights], lr=0.1)
-        self.steps = 200
-
+        self.weights_wire_range = [*range(1, self.N + 1)]
+        self.dev = qml.device("default.qubit", wires=[*range(0, self.N + 1)])
         print("number of qubits:", self.N)
+
+        shape = qml.StronglyEntanglingLayers.shape(n_layers=2, n_wires=self.N)
+        self.head_weights = torch.rand(size=shape, requires_grad=True, device="cuda")
+        self.tail_weights = torch.rand(size=shape, requires_grad=True, device="cuda")
+
 
     def strongly_entangling_block(self, features, weights):
         AmplitudeEmbedding(
-            features=features, wires=self.full_wire_range, normalize=True
+            features=features, wires=self.weights_wire_range, normalize=True
         )
-        qml.StronglyEntanglingLayers(weights, wires=self.full_wire_range)
+        qml.StronglyEntanglingLayers(weights, wires=self.weights_wire_range)
 
-    def circuit(self, head, tail, weights) -> qml.measurements.ExpectationMP:
+    def circuit(self, head, tail) -> qml.measurements.ExpectationMP:
         ancilla_qubit = 0
-        qml.Hadamard(wires=ancilla_qubit)
+        qml.Hadamard(wires=[ancilla_qubit])
         qml.ctrl(
             partial(
                 self.strongly_entangling_block, features=head, weights=self.head_weights
@@ -74,23 +71,31 @@ class QuantumSimulation:
             control_values=True,
         )()
 
-        qml.Hadamard(wires=ancilla_qubit)
-        return qml.expval(qml.PauliZ((ancilla_qubit)))
+        qml.Hadamard(wires=[ancilla_qubit])
+        return qml.expval(qml.PauliZ([ancilla_qubit]))
 
-    def forward(self, triple) -> torch.FloatTensor:
-        q_node = qml.QNode(self.circuit, self.dev, interface="torch")
-        return qml.transforms.broadcast_expand(q_node)
+    def forward(self, head, tail) -> torch.FloatTensor:
+        q_node = qml.QNode(partial(self.circuit, head, tail), self.dev, interface="torch")
+        return q_node() # qml.transforms.broadcast_expand(q_node) #
+
 
 
 class QuantumTraining:
+
+    def __init__(self, model: QuantumSimulation, train_loader: CustomTripleLoader):
+        self.train_loader = train_loader
+        self.model = model
+        self.opt = torch.optim.Adam([model.head_weights, model.tail_weights], lr=0.1)
+        self.kappa = 1
+
     def cost_fn(self, prediction, ground_truth) -> torch.FloatTensor:
         return torch.abs(prediction - ground_truth) ** (2 * self.kappa)
 
     def training_loop(self):
-        for epoch in range(2):  # loop over the dataset multiple times
+        for epoch in range(40):  # loop over the dataset multiple times
 
             running_loss = 0.0
-            for i, data in enumerate(trainloader, 0):
+            for i, data in enumerate(self.train_loader, 0):
                 # get the inputs; data is a list of [inputs, labels]
                 inputs, labels = data
 
@@ -98,35 +103,13 @@ class QuantumTraining:
                 self.opt.zero_grad()
 
                 # forward + backward + optimize
-                outputs = self.forward()
+                outputs = self.model.forward(inputs[0], inputs[1])
                 loss = self.cost_fn(outputs, labels)
                 loss.backward()
                 self.opt.step()
 
                 # print statistics
                 running_loss += loss.item()
-                if i % 2000 == 1999:  # print every 2000 mini-batches
+                if i % 20 == 19:  # print every 2000 mini-batches
                     print(f"[{epoch + 1}, {i + 1:5d}] loss: {running_loss / 2000:.3f}")
                     running_loss = 0.0
-
-
-"""
-    def cost(self, ground_truth: float) -> torch.FloatTensor:
-        q_node = qml.QNode(self.circuit, self.dev, interface="torch")
-        pred = qml.transforms.broadcast_expand(q_node)
-        return (pred - ground_truth) ** (2 * self.kappa)
-
-
-
-
-    def closure(self):
-        self.opt.zero_grad()
-        loss = self.cost(self.weights)
-        loss.backward()
-        return loss
-
-    def train(self):
-        for i in range(self.steps):
-            self.opt.step(self.closure)
-
-"""
