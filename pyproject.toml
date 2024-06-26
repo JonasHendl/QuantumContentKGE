@@ -21,6 +21,7 @@ umap-learn = "^0.5.6"
 black = {extras = ["jupyter"], version = "^24.4.2"}
 pykeen = "^1.10.2"
 scikit-learn = "^1.4.2"
+strawberryfields = "^0.23.0"
 
 
 

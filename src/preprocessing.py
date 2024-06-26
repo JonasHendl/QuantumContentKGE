@@ -10,7 +10,9 @@ import numpy as np
 import os
 import json
 
-entities = relations  = List[str]
+entities = relations = List[str]
+
+
 @dataclass
 class KnowledgeGraph:  # needs renaming
     head: entities
@@ -31,12 +33,12 @@ class ModellingConfig:
     target_dim_digital: int = 128
 
 
-class Preprocessor:
+class Embedder:
     def __init__(self, data: KnowledgeGraph, modelling_config: ModellingConfig):
         self.data = data
         self.modelling_config = modelling_config
 
-    def embed(self, to_embed: entities|relations) -> np.ndarray:
+    def embed(self, to_embed: entities | relations) -> np.ndarray:
         return self.modelling_config.embedding_model.encode(to_embed)
 
     def reduce_embeddings(self, embeddings: np.ndarray) -> np.ndarray:
@@ -48,7 +50,7 @@ class Preprocessor:
     def normalize_embeddings(self, embeddings: np.ndarray) -> np.ndarray:
         return sklearn.preprocessing.normalize(embeddings)
 
-    def pipeline(self, to_embed: entities|relations) -> np.ndarray:
+    def pipeline(self, to_embed: entities | relations) -> np.ndarray:
         embedding = self.embed(to_embed)
         reduced_embedding = self.reduce_embeddings(embedding)
         return self.normalize_embeddings(reduced_embedding)
@@ -80,6 +82,7 @@ class Preprocessor:
 
 class FB15k237NLDPreprocessor:
     """Maps the fb15k entities and relations to their nld description"""
+
     def __init__(self, data: pd.DataFrame, fb_dir: str):
 
         fb_json_entity_lookup_path = os.path.join(fb_dir, "entity2wikidata.json")
