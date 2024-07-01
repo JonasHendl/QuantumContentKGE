@@ -31,12 +31,10 @@ class CustomTripleDataset:
     def __len__(self) -> int:
         return self.data.shape[0]
 
-    def __getitem__(
-        self, idx: int
-    ) -> Tuple[embedded_triple, Tensor]:
+    def __getitem__(self, idx: int) -> Tuple[embedded_triple, Tensor]:
 
         head, relation, tail = (
-            self.data[idx, 0:self.embedding_length],
+            self.data[idx, 0 : self.embedding_length],
             self.data[idx, self.embedding_length : self.embedding_length * 2],
             self.data[idx, self.embedding_length * 2 : self.embedding_length * 3],
         )
@@ -52,7 +50,7 @@ class QuantumSimulation:
 
         shape = qml.StronglyEntanglingLayers.shape(n_layers=2, n_wires=self.N)
 
-        #add a batch_dim to shape
+        # add a batch_dim to shape
         shape = (config.batch_size, *shape)
         self.head_weights = torch.rand(size=shape, requires_grad=True, device="cuda")
         self.tail_weights = torch.rand(size=shape, requires_grad=True, device="cuda")
@@ -94,10 +92,17 @@ class QuantumSimulation:
 
 class QuantumTraining:
 
-    def __init__(self, model: QuantumSimulation, train_loader: torch.utils.data.DataLoader, config: TrainingConfig):
+    def __init__(
+        self,
+        model: QuantumSimulation,
+        train_loader: torch.utils.data.DataLoader,
+        config: TrainingConfig,
+    ):
         self.train_loader = train_loader
         self.model = model
-        self.opt = torch.optim.Adam([model.head_weights, model.tail_weights], lr=config.learning_rate)
+        self.opt = torch.optim.Adam(
+            [model.head_weights, model.tail_weights], lr=config.learning_rate
+        )
         self.kappa = 1
         self.config = config
 

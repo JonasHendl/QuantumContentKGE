@@ -48,9 +48,7 @@ class Embedder:
             raise ValueError(
                 "Only PCA is supported for dimensionality reduction at the moment."
             )
-        reducer = model(
-            n_components=self.modelling_config.target_dim_digital
-        )
+        reducer = model(n_components=self.modelling_config.target_dim_digital)
         return reducer.fit_transform(embeddings)
 
     def normalize_embeddings(self, embeddings: np.ndarray) -> np.ndarray:

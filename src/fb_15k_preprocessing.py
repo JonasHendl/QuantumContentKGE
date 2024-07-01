@@ -13,13 +13,14 @@ from src.preprocessing import (
 
 # from src.quantum_training import QuantumTraining
 from src.negative_sampling import CustomNegativeSampling
-#%%
+
+# %%
 from pykeen.sampling.bernoulli_negative_sampler import BernoulliNegativeSampler
 
 
 ### Dataset specific preprocessing
 def execute_equivalent_preprocessing_steps(
-        df: pd.DataFrame, fb_dir: str, config: EmbeddingConfig
+    df: pd.DataFrame, fb_dir: str, config: EmbeddingConfig
 ) -> Tuple[np.ndarray, np.ndarray]:
     # specific for fb15k237
     fb_237_preprocessor = FB15k237NLDPreprocessor(df, fb_dir)
@@ -39,7 +40,7 @@ def execute_equivalent_preprocessing_steps(
         head=list(nld_train_data["head_nld"]),
         relation=list(nld_train_data["relation_nld"]),
         tail=list(nld_train_data["tail_nld"]),
-    ).sample_n(config.target_dim_digital*100)
+    ).sample_n(config.target_dim_digital * 100)
     embedder = Embedder(fb_kg, config)
     head_embeddings, tail_embeddings = embedder.preprocess_with_head_relation_sum()
     return head_embeddings, tail_embeddings
@@ -55,7 +56,9 @@ def fb15k237_preprocess_pipeline(dir_path: str, config: EmbeddingConfig) -> None
                 drop=True
             )
 
-            negative_sampler = CustomNegativeSampling(train_data, BernoulliNegativeSampler)
+            negative_sampler = CustomNegativeSampling(
+                train_data, BernoulliNegativeSampler
+            )
             negative_samples = negative_sampler.sample()
 
             true_head, true_tail = execute_equivalent_preprocessing_steps(
@@ -83,6 +86,6 @@ def fb15k237_preprocess_pipeline(dir_path: str, config: EmbeddingConfig) -> None
                     ),
                 ]
             )
-            file_name = file.rsplit('.', 1)[0] + ".npy"
+            file_name = file.rsplit(".", 1)[0] + ".npy"
             save_name = os.path.join("..\data\custom\\", file_name)
             np.save(save_name, data)
