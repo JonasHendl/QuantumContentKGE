@@ -1,15 +1,16 @@
+from dataclasses import dataclass
+from functools import partial
+from typing import List, Tuple
+
 import numpy as np
 import pandas as pd
 import pennylane as qml
-from typing import List, Tuple
-
-from pennylane import CVNeuralNetLayers
-from functools import partial
-from src.preprocessing import EmbeddingConfig
 import torch
-from torch import Tensor
+from pennylane import CVNeuralNetLayers
 from pennylane.templates import AmplitudeEmbedding
-from dataclasses import dataclass
+from torch import Tensor
+
+from src.preprocessing import EmbeddingConfig
 
 embedded_triple = Tuple[Tensor, Tensor, Tensor]
 
@@ -109,6 +110,9 @@ class QuantumTraining:
     def cost_fn(self, prediction, ground_truth) -> torch.Tensor:
         return torch.mean(torch.abs(prediction - ground_truth) ** (2 * self.kappa))
 
+    def validate(self):
+        pass
+
     def training_loop(self):
         for epoch in range(self.config.epochs):  # loop over the dataset multiple times
 
@@ -131,3 +135,5 @@ class QuantumTraining:
                 if i % 2 == 0:  # print every 2000 mini-batches
                     print(f"[{epoch + 1}, {i + 1:5d}] loss: {running_loss / 2:.5f}")
                     running_loss = 0.0
+                if i % validation_interval == 0:
+                    self.validate()

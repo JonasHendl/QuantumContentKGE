@@ -1,23 +1,23 @@
 # imports
+import json
+import os
 from dataclasses import dataclass
 from typing import List, Tuple, Type
 
+import numpy as np
 import pandas as pd
+import sklearn
+from pydantic import BaseModel
 from sentence_transformers import SentenceTransformer
 from sklearn.decomposition import PCA
-import sklearn
-import numpy as np
-import os
-import json
 
 entities = relations = List[str]
 
 
-@dataclass
-class KnowledgeGraph:  # needs renaming
-    head: entities
-    relation: relations
-    tail: entities
+class KnowledgeGraph(BaseModel):
+    head: List[str]
+    relation: List[str]
+    tail: List[str]
 
     def sample_n(self, sample_size: int = 300):
         self.head = self.head[:sample_size]
@@ -39,7 +39,9 @@ class Embedder:
         self.modelling_config = embedding_config
 
     def embed(self, to_embed: entities | relations) -> np.ndarray:
-        return self.modelling_config.embedding_model.encode(to_embed)
+        return self.modelling_config.embedding_model.encode(
+            to_embed, convert_to_tensor=True, show_progress_bar=True
+        )
 
     def reduce_embeddings(self, embeddings: np.ndarray) -> np.ndarray:
         if self.modelling_config.dimensionality_reduction_model == "PCA":
@@ -51,7 +53,8 @@ class Embedder:
         reducer = model(n_components=self.modelling_config.target_dim_digital)
         return reducer.fit_transform(embeddings)
 
-    def normalize_embeddings(self, embeddings: np.ndarray) -> np.ndarray:
+    @staticmethod
+    def normalize_embeddings(embeddings: np.ndarray) -> np.ndarray:
         return sklearn.preprocessing.normalize(embeddings)
 
     def pipeline(self, to_embed: entities | relations) -> np.ndarray:
@@ -70,9 +73,9 @@ class Embedder:
         self,
     ) -> Tuple[np.ndarray, np.ndarray]:
         head_embeddings, relation_embeddings, tail_embeddings = (
-            self.embed(self.data.head),
-            self.embed(self.data.relation),
             self.embed(self.data.tail),
+            self.embed(self.data.relation),
+            self.embed(self.data.head),
         )
         head_embeddings = head_embeddings + relation_embeddings
         head_embeddings, tail_embeddings = self.reduce_embeddings(
@@ -90,7 +93,7 @@ class FB15k237NLDPreprocessor:
     def __init__(self, data: pd.DataFrame, fb_dir: str):
 
         fb_json_entity_lookup_path = os.path.join(fb_dir, "entity2wikidata.json")
-        self.entitiy_lookup_table = {}
+        self.entity_lookup_table = {}
         with open(fb_json_entity_lookup_path, "r") as j:
             self.entity_lookup_table = json.loads(j.read())
         self.data = data
@@ -124,8 +127,8 @@ class FB15k237NLDPreprocessor:
             tail_id = row["tail_id"]
 
             # Try to append the value or None if the key is not found
-            head_nld.append(self.entity_lookup_table.get(head_id, {}).get(nld_key))
-            tail_nld.append(self.entity_lookup_table.get(tail_id, {}).get(nld_key))
+            head_nld.append(self.entity_lookup_table.get(head_id, {}).get(str(nld_key)))
+            tail_nld.append(self.entity_lookup_table.get(tail_id, {}).get(str(nld_key)))
 
             # Track missing IDs only if the value is None
             if head_nld[-1] is None:
@@ -133,9 +136,11 @@ class FB15k237NLDPreprocessor:
             if tail_nld[-1] is None:
                 missing_ids.append(tail_id)
 
+        print("missing ids:", set(missing_ids))
+
         return head_nld, tail_nld
 
-    def clean_relations(self) -> relations:
+    def remove_slashes_from_relations(self) -> relations:
         """Removes slashes from relation names in the dataset."""
         cleaned_relation = []
         for idx, row in self.data.iterrows():
@@ -144,5 +149,5 @@ class FB15k237NLDPreprocessor:
 
     def preprocess(self) -> Tuple[entities, relations, entities]:
         head_nld, tail_nld = self.entity_lookup()
-        cleaned_relation = self.clean_relations()
+        cleaned_relation = self.remove_slashes_from_relations()
         return head_nld, cleaned_relation, tail_nld

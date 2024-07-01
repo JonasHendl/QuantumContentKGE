@@ -1,24 +1,17 @@
 import os
+from typing import Tuple
 
 import numpy as np
 import pandas as pd
-
-from typing import Tuple
-from src.preprocessing import (
-    Embedder,
-    KnowledgeGraph,
-    EmbeddingConfig,
-    FB15k237NLDPreprocessor,
-)
-
-# from src.quantum_training import QuantumTraining
-from src.negative_sampling import CustomNegativeSampling
-
-# %%
 from pykeen.sampling.bernoulli_negative_sampler import BernoulliNegativeSampler
 
+from src.negative_sampling import CustomNegativeSampling
+from src.preprocessing import (Embedder, EmbeddingConfig,
+                               FB15k237NLDPreprocessor, KnowledgeGraph)
 
-### Dataset specific preprocessing
+"""Dataset specific preprocessing """
+
+
 def execute_equivalent_preprocessing_steps(
     df: pd.DataFrame, fb_dir: str, config: EmbeddingConfig
 ) -> Tuple[np.ndarray, np.ndarray]:
@@ -33,14 +26,14 @@ def execute_equivalent_preprocessing_steps(
             "relation_nld": relation_nld_samples,
             "tail_nld": tail_nld_samples,
         }
-    )
+    ).dropna(axis=0, how="any")
 
     # general preprocessing
     fb_kg = KnowledgeGraph(
         head=list(nld_train_data["head_nld"]),
         relation=list(nld_train_data["relation_nld"]),
         tail=list(nld_train_data["tail_nld"]),
-    ).sample_n(config.target_dim_digital * 100)
+    )  # TODO: remove this dataclass and directly validate the pd.DataFrame
     embedder = Embedder(fb_kg, config)
     head_embeddings, tail_embeddings = embedder.preprocess_with_head_relation_sum()
     return head_embeddings, tail_embeddings
@@ -52,9 +45,7 @@ def fb15k237_preprocess_pipeline(dir_path: str, config: EmbeddingConfig) -> None
             data_path = os.path.join(dir_path, file)
             train_data = pd.read_csv(data_path, sep="\t")
             train_data.columns = ["head_id", "relation", "tail_id"]
-            train_data = train_data.sample(config.target_dim_digital).reset_index(
-                drop=True
-            )
+            train_data = train_data
 
             negative_sampler = CustomNegativeSampling(
                 train_data, BernoulliNegativeSampler
