@@ -1,0 +1,7 @@
+  target_dim_digital: 32
+  batch_size: 4
+  learning_rate: 0.001
+  epochs: 10
+  train_path: "..\\data\\custom\\train.npy"
+  val_path: "..\\data\\custom\\valid.npy"
+  validation_interval: 5

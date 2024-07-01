@@ -1,6 +1,8 @@
+from typing import List, Tuple
+
 import numpy as np
 import pennylane as qml
-from typing import List, Tuple
+
 from src.preprocessing import EmbeddingConfig
 
 

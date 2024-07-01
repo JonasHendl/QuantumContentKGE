@@ -1,6 +1,6 @@
-from dataclasses import dataclass
+from pydantic import BaseModel
 from functools import partial
-from typing import List, Tuple
+from typing import Tuple
 
 import numpy as np
 import pandas as pd
@@ -9,18 +9,20 @@ import torch
 from pennylane import CVNeuralNetLayers
 from pennylane.templates import AmplitudeEmbedding
 from torch import Tensor
+from torch.utils.data import DataLoader
 
-from src.preprocessing import EmbeddingConfig
 
 embedded_triple = Tuple[Tensor, Tensor, Tensor]
 
 
-@dataclass
-class TrainingConfig:
+class TrainingConfig(BaseModel):
     target_dim_digital: int
     batch_size: int
-    epochs: int
     learning_rate: float
+    epochs: int
+    train_path: str
+    val_path: str
+    validation_interval: int
 
 
 class CustomTripleDataset:
@@ -96,16 +98,19 @@ class QuantumTraining:
     def __init__(
         self,
         model: QuantumSimulation,
-        train_loader: torch.utils.data.DataLoader,
         config: TrainingConfig,
     ):
-        self.train_loader = train_loader
         self.model = model
         self.opt = torch.optim.Adam(
             [model.head_weights, model.tail_weights], lr=config.learning_rate
         )
         self.kappa = 1
         self.config = config
+        self.train_loader = self.init_dataloader(self.config.train_path)
+        self.val_loader = self.init_dataloader(self.config.val_path)
+
+        torch.set_default_device("cuda")
+        torch.cuda.seed_all()
 
     def cost_fn(self, prediction, ground_truth) -> torch.Tensor:
         return torch.mean(torch.abs(prediction - ground_truth) ** (2 * self.kappa))
@@ -113,7 +118,17 @@ class QuantumTraining:
     def validate(self):
         pass
 
+    def init_dataloader(self, path: str):
+        data = CustomTripleDataset(data_path=path)
+        return DataLoader(
+            data,
+            self.config.batch_size,
+            shuffle=True,
+            generator=torch.Generator(device="cuda"),
+        )
+
     def training_loop(self):
+
         for epoch in range(self.config.epochs):  # loop over the dataset multiple times
 
             running_loss = 0.0
@@ -135,5 +150,5 @@ class QuantumTraining:
                 if i % 2 == 0:  # print every 2000 mini-batches
                     print(f"[{epoch + 1}, {i + 1:5d}] loss: {running_loss / 2:.5f}")
                     running_loss = 0.0
-                if i % validation_interval == 0:
+                if i % self.config.validation_interval == 0:
                     self.validate()
