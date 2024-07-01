@@ -1,11 +1,11 @@
 import numpy as np
 import pennylane as qml
 from typing import List, Tuple
-from src.preprocessing import ModellingConfig
+from src.preprocessing import EmbeddingConfig
 
 
 class QuantumSimulation:
-    def __init__(self, head, tail, config: ModellingConfig):
+    def __init__(self, head, tail, config: EmbeddingConfig):
         self.head = head
         self.tail = tail
         self.N = int(np.log2(config.target_dim_digital))

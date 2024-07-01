@@ -5,13 +5,21 @@ from typing import List, Tuple
 
 from pennylane import CVNeuralNetLayers
 from functools import partial
-from src.preprocessing import ModellingConfig
+from src.preprocessing import EmbeddingConfig
 import torch
 from torch import Tensor
 from pennylane.templates import AmplitudeEmbedding
-
+from dataclasses import dataclass
 
 embedded_triple = Tuple[Tensor, Tensor, Tensor]
+
+
+@dataclass
+class TrainingConfig:
+    target_dim_digital: int
+    batch_size: int
+    epochs: int
+    learning_rate: float
 
 
 class CustomTripleDataset:
@@ -36,7 +44,7 @@ class CustomTripleDataset:
 
 
 class QuantumSimulation:
-    def __init__(self, config: ModellingConfig, batch_size: int):
+    def __init__(self, config: TrainingConfig):
         self.N = int(np.log2(config.target_dim_digital))
         self.weights_wire_range = [*range(1, self.N + 1)]
         self.dev = qml.device("default.qubit", wires=[*range(0, self.N + 1)])
@@ -45,17 +53,15 @@ class QuantumSimulation:
         shape = qml.StronglyEntanglingLayers.shape(n_layers=2, n_wires=self.N)
 
         #add a batch_dim to shape
-        shape = (batch_size, *shape)
+        shape = (config.batch_size, *shape)
         self.head_weights = torch.rand(size=shape, requires_grad=True, device="cuda")
         self.tail_weights = torch.rand(size=shape, requires_grad=True, device="cuda")
-
 
     def strongly_entangling_block(self, features, weights):
         AmplitudeEmbedding(
             features=features, wires=self.weights_wire_range, normalize=True
         )
         qml.StronglyEntanglingLayers(weights, wires=self.weights_wire_range)
-
 
     def circuit(self, head, tail) -> qml.measurements.ExpectationMP:
         ancilla_qubit = [0]
@@ -86,20 +92,20 @@ class QuantumSimulation:
         return q_node(head, tail)
 
 
-
 class QuantumTraining:
 
-    def __init__(self, model: QuantumSimulation, train_loader: torch.utils.data.DataLoader):
+    def __init__(self, model: QuantumSimulation, train_loader: torch.utils.data.DataLoader, config: TrainingConfig):
         self.train_loader = train_loader
         self.model = model
-        self.opt = torch.optim.Adam([model.head_weights, model.tail_weights], lr=0.1)
+        self.opt = torch.optim.Adam([model.head_weights, model.tail_weights], lr=config.learning_rate)
         self.kappa = 1
+        self.config = config
 
     def cost_fn(self, prediction, ground_truth) -> torch.Tensor:
         return torch.mean(torch.abs(prediction - ground_truth) ** (2 * self.kappa))
 
     def training_loop(self):
-        for epoch in range(40):  # loop over the dataset multiple times
+        for epoch in range(self.config.epochs):  # loop over the dataset multiple times
 
             running_loss = 0.0
             for i, data in enumerate(self.train_loader, 0):

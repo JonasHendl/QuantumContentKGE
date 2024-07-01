@@ -27,22 +27,28 @@ class KnowledgeGraph:  # needs renaming
 
 
 @dataclass
-class ModellingConfig:
+class EmbeddingConfig:
     embedding_model: SentenceTransformer
-    dimensionality_reduction_model: Type[PCA]
+    dimensionality_reduction_model: str
     target_dim_digital: int = 128
 
 
 class Embedder:
-    def __init__(self, data: KnowledgeGraph, modelling_config: ModellingConfig):
+    def __init__(self, data: KnowledgeGraph, embedding_config: EmbeddingConfig):
         self.data = data
-        self.modelling_config = modelling_config
+        self.modelling_config = embedding_config
 
     def embed(self, to_embed: entities | relations) -> np.ndarray:
         return self.modelling_config.embedding_model.encode(to_embed)
 
     def reduce_embeddings(self, embeddings: np.ndarray) -> np.ndarray:
-        reducer = self.modelling_config.dimensionality_reduction_model(
+        if self.modelling_config.dimensionality_reduction_model == "PCA":
+            model = PCA
+        else:
+            raise ValueError(
+                "Only PCA is supported for dimensionality reduction at the moment."
+            )
+        reducer = model(
             n_components=self.modelling_config.target_dim_digital
         )
         return reducer.fit_transform(embeddings)

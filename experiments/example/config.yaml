@@ -1,0 +1,9 @@
+target_dim_digital: 32
+embedding_creation:
+  embedding_model_type: sentence_transformer
+  embedding_model_name: paraphrase-MiniLM-L6-v2
+  dimensionality_reduction_model: PCA
+training:
+  batch_size: 4
+  learning_rate: 0.001
+  epochs: 10
