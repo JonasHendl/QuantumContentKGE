@@ -1,3 +1,5 @@
+import logging
+
 from pydantic import BaseModel
 from functools import partial
 from typing import Tuple
@@ -30,6 +32,7 @@ class CustomTripleDataset:
         data = np.load(data_path)
         self.data = torch.from_numpy(data).to("cuda").requires_grad_(False)
         self.embedding_length = int((self.data.shape[1] - 1) / 3)
+        logging.info(f"embedding length: {self.embedding_length}")
 
     def __len__(self) -> int:
         return self.data.shape[0]
@@ -49,7 +52,7 @@ class QuantumSimulation:
         self.N = int(np.log2(config.target_dim_digital))
         self.weights_wire_range = [*range(1, self.N + 1)]
         self.dev = qml.device("default.qubit", wires=[*range(0, self.N + 1)])
-        print("number of qubits:", self.N)
+        logging.info(f'number of qubits w/o qubit: {self.N}')
 
         shape = qml.StronglyEntanglingLayers.shape(n_layers=2, n_wires=self.N)
 
@@ -85,7 +88,7 @@ class QuantumSimulation:
         qml.Hadamard(wires=ancilla_qubit)
         return qml.expval(qml.PauliZ(ancilla_qubit))
 
-    def forward(self, head, tail) -> torch.FloatTensor:
+    def forward(self, head, relation, tail) -> torch.FloatTensor:
         q_node = qml.QNode(self.circuit, self.dev, interface="torch")
         q_node = qml.transforms.broadcast_expand(q_node)
         q_node = qml.batch_params(q_node, all_operations=False)
@@ -140,7 +143,7 @@ class QuantumTraining:
                 self.opt.zero_grad()
 
                 # forward + backward + optimize
-                outputs = self.model.forward(inputs[0], inputs[1])
+                outputs = self.model.forward(*inputs)
                 loss = self.cost_fn(outputs, labels)
                 loss.backward()
                 self.opt.step()

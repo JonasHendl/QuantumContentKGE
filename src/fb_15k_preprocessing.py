@@ -1,86 +1,15 @@
-import os
-from typing import Tuple
-import logging
-import numpy as np
 import pandas as pd
-from pykeen.sampling.bernoulli_negative_sampler import BernoulliNegativeSampler
-
 import json
+import os
 
-from src.negative_sampling import CustomNegativeSampling
-from src.preprocessing import (
-    Embedder,
-    EmbeddingConfig,
-    entities,
-    relations,
-    KnowledgeGraph,
-)
+from typing import Tuple
+from src.constants import entities, relations
+
 
 """Dataset specific preprocessing """
 
 
-def execute_equivalent_preprocessing_steps(
-    df: pd.DataFrame, fb_dir: str, config: EmbeddingConfig
-) -> KnowledgeGraph:
-    # specific for fb15k237
-    fb_237_preprocessor = FB15k237NLDPreprocessor(df, fb_dir)
-    nld_df = (
-        fb_237_preprocessor.create_nld_version()
-    )
-
-    # general preprocessing
-    fb_kg = KnowledgeGraph(
-        head=list(nld_df["head_nld"]),
-        relation=list(nld_df["relation_nld"]),
-        tail=list(nld_df["tail_nld"]),
-    )  # TODO: remove this dataclass and directly validate the pd.DataFrame
-    embedder = Embedder(fb_kg, config)
-    return embedder.embed_with_head_relation_sum()
-
-
-def save(data, file):
-    file_name = file.rsplit(".", 1)[0] + ".npy"
-    save_name = os.path.join("..\data\custom\\", file_name)
-    np.save(save_name, data)
-
-
-def concatenate_data(head, relation, tail, is_corrupted):
-    sign = -1 if is_corrupted else 1
-    return np.concatenate(
-        [head, relation, tail, sign*np.ones((len(head), 1))],
-        axis=1,  # TODO: refactor all to take also relations
-    )
-
-
-def fb15k237_preprocess_pipeline(dir_path: str, config: EmbeddingConfig) -> None:
-    for file in os.listdir(dir_path):
-        if file.endswith(".txt"):
-            logging.info(f"Preprocessing {file}...")
-            data_path = os.path.join(dir_path, file)
-            data = pd.read_csv(data_path, sep="\t")
-            data.columns = ["head_id", "relation", "tail_id"]
-            data = data
-
-            negative_sampler = CustomNegativeSampling(data, BernoulliNegativeSampler)
-            negative_samples = negative_sampler.sample()
-
-            true_kg = execute_equivalent_preprocessing_steps(
-                data, dir_path, config
-            )
-            corrupted_kg = execute_equivalent_preprocessing_steps(
-                negative_samples, dir_path, config
-            ) #TODO: refactor to use pd.DataFrame
-
-            # ndarray with head, tail, label; label=1 for true, -1 for corrupted
-            np_positive_data = concatenate_data(true_head, true_tail, true_tail, False)
-            np_negative_data = concatenate_data(corrupted_head, corrupted_tail, corrupted_tail, True)
-
-            data = np.concatenate([np_positive_data, np_negative_data])
-            save(data, file)
-
-
-
-class FB15k237NLDPreprocessor:
+class FB15kNLDCreation:
     """Maps the fb15k entities and relations to their nld description"""
 
     def __init__(self, data: pd.DataFrame, fb_dir: str):
@@ -116,8 +45,8 @@ class FB15k237NLDPreprocessor:
 
         # Use .loc for potentially faster access if indexes are unique and sorted
         for idx, row in self.data.iterrows():
-            head_id = row["head_id"]
-            tail_id = row["tail_id"]
+            head_id = row["head"]
+            tail_id = row["tail"]
 
             # Try to append the value or None if the key is not found
             head_nld.append(self.entity_lookup_table.get(head_id, {}).get(str(nld_key)))
@@ -129,7 +58,7 @@ class FB15k237NLDPreprocessor:
             if tail_nld[-1] is None:
                 missing_ids.append(tail_id)
 
-        print("missing ids:", set(missing_ids))
+        #print("missing ids:", set(missing_ids))
 
         return head_nld, tail_nld
 
@@ -145,9 +74,8 @@ class FB15k237NLDPreprocessor:
         cleaned_relation = self.remove_slashes_from_relations()
         return pd.DataFrame(
             data={
-                "head_nld": head_nld,
-                "relation_nld": cleaned_relation,
-                "tail_nld": tail_nld,
+                "head": head_nld,
+                "relation": cleaned_relation,
+                "tail": tail_nld,
             }
         ).dropna(axis=0, how="any")
-

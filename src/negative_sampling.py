@@ -10,9 +10,7 @@ class CustomNegativeSampling:
         self.data = data
         self.negative_sampler = negative_sampler
         self.ent_id, self.id_ent = self.create_entity_lookup_table(
-            data["head_id"].tolist()
-            + data["tail_id"].tolist()
-            + data["relation"].tolist()
+            data["head"].tolist() + data["tail"].tolist() + data["relation"].tolist()
         )
 
     @staticmethod
@@ -27,15 +25,15 @@ class CustomNegativeSampling:
         return ent_2_id_map, id_2_ent_map
 
     def map_entities(self) -> Tuple[pd.Series, pd.Series, pd.Series]:
-        id_head = self.data["head_id"].map(self.ent_id)
+        id_head = self.data["head"].map(self.ent_id)
         id_relation = self.data["relation"].map(self.ent_id)
-        id_tail = self.data["tail_id"].map(self.ent_id)
+        id_tail = self.data["tail"].map(self.ent_id)
         return id_head, id_relation, id_tail
 
     def _corrupt_batch(
         self, id_head: pd.Series, id_relation: pd.Series, id_tail: pd.Series
     ) -> torch.Tensor:
-        array = torch.LongTensor([id_head, id_relation, id_tail]).transpose(0, 1)
+        array = torch.LongTensor([id_head.values, id_relation.values, id_tail.values]).transpose(0, 1)
         negative_sampler = self.negative_sampler(mapped_triples=array, filtered=True)
         negative_samples = negative_sampler.corrupt_batch(array)
         return negative_samples
@@ -47,7 +45,7 @@ class CustomNegativeSampling:
         negative_samples = negative_samples.transpose(0, 1)  # TODO: clean this up
         negative_samples = pd.DataFrame(negative_samples).transpose()
         negative_samples = negative_samples.replace(self.id_ent)
-        negative_samples.columns = ["head_id", "relation", "tail_id"]
+        negative_samples.columns = ["head", "relation", "tail"]
         return negative_samples.dropna()
 
     def sample(self):
