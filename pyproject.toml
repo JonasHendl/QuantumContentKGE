@@ -23,6 +23,8 @@ pykeen = "^1.10.2"
 scikit-learn = "^1.4.2"
 strawberryfields = "^0.23.0"
 pydantic = "^2.7.4"
+jax = "^0.4.30"
+optax = "^0.2.2"
 
 
 

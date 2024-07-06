@@ -54,7 +54,7 @@ def concatenate_data(head, relation, tail, is_corrupted):
     sign = -1 if is_corrupted else 1
     return np.concatenate(
         [head, relation, tail, sign*np.ones((len(head), 1))],
-        axis=1,  # TODO: refactor all to take also relations
+        axis=1,
     )
 
 def preprocess_pipeline(dir_path: str, config: PreprocessingConfig) -> None:

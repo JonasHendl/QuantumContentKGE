@@ -3,26 +3,20 @@ from typing import List, Mapping, Tuple
 import pandas as pd
 import torch
 from pykeen.sampling import NegativeSampler
+from src.utils import create_entity_lookup_table
+
+
 
 
 class CustomNegativeSampling:
     def __init__(self, data: pd.DataFrame, negative_sampler: NegativeSampler):
         self.data = data
         self.negative_sampler = negative_sampler
-        self.ent_id, self.id_ent = self.create_entity_lookup_table(
+        self.ent_id, self.id_ent = create_entity_lookup_table(
             data["head"].tolist() + data["tail"].tolist() + data["relation"].tolist()
         )
 
-    @staticmethod
-    def create_entity_lookup_table(
-        entities: List[str],
-    ) -> Tuple[Mapping[str, int], Mapping[int, str]]:
-        """This is for mapping between the fb15k237 entities (e.g. "music/performance_role" to integers.
-        The integers are used for negative sampling with pykeen."""
-        unique_entities = set(entities)
-        ent_2_id_map = {entity: idx for idx, entity in enumerate(unique_entities)}
-        id_2_ent_map = {idx: entity for entity, idx in ent_2_id_map.items()}
-        return ent_2_id_map, id_2_ent_map
+
 
     def map_entities(self) -> Tuple[pd.Series, pd.Series, pd.Series]:
         id_head = self.data["head"].map(self.ent_id)
