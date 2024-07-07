@@ -48,7 +48,7 @@ class QuantumTraining:
         self,
         config: TrainingConfig,
     ):
-        self.model = QuantumSimulation(config.batch_size, config.target_dim_digital)
+        self.model = QuantumSimulation(config.target_dim_digital)
         self.opt = torch.optim.Adam(
             [self.model.head_weights, self.model.tail_weights], lr=config.learning_rate
         )
