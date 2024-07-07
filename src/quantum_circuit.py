@@ -11,7 +11,7 @@ import torch
 
 
 def calc_prob_spo(probs: Tensor) -> Tensor:
-    probabilities_zero_state = probs[:, :, 0]
+    probabilities_zero_state = probs[:, 0]
     return 2 * probabilities_zero_state - torch.ones(probabilities_zero_state.shape, device="cuda")
 
 weights_wire_range = [*range(1, 5 + 1)]
@@ -45,8 +45,8 @@ def circuit(inputs, weights) -> ProbabilityMP:
         control_values=True,
     )
 
-    qml.ctrl(MottonenStatePreparation(tail, wires=weights_wire_range), control=ancilla_qubit, control_values=False)
-    qml.ctrl(qml.RX(tail_weights[0], wires=weights_wire_range[1]), control=ancilla_qubit, control_values=False)
+    #qml.ctrl(MottonenStatePreparation(tail, wires=weights_wire_range), control=ancilla_qubit, control_values=False)
+    #qml.ctrl(qml.RX(tail_weights[0], wires=weights_wire_range[1]), control=ancilla_qubit, control_values=False)
 
     qml.Hadamard(wires=ancilla_qubit)
     return qml.probs(wires=ancilla_qubit)
@@ -67,7 +67,7 @@ class QuantumSimulation:
         #q_node = qml.QNode(self.circuit, self.dev, interface="torch")
         #q_node = qml.transforms.broadcast_expand(q_node)
         #q_node = qml.batch_input(q_node, argnum=0)
-        expanded_circuit = qml.transforms.broadcast_expand(circuit)
-        probs = expanded_circuit(inputs, (self.head_weights, self.tail_weights))
+        #expanded_circuit = qml.transforms.broadcast_expand(circuit)
+        probs = circuit(inputs, (self.head_weights, self.tail_weights))
         prob_spo = calc_prob_spo(probs)
         return prob_spo
