@@ -1,5 +1,6 @@
 from typing import List, Mapping, Tuple
 
+
 def create_entity_lookup_table(
     entities: List[str],
 ) -> Tuple[Mapping[str, int], Mapping[int, str]]:

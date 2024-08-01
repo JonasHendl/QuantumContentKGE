@@ -15,12 +15,15 @@ from typing import Optional, Any
 
 # logging
 import logging
+
 logging.basicConfig(level=logging.INFO)
+
 
 class KnowledgeGraph(BaseModel):
     head: Any
     relation: Any
     tail: Any
+
 
 class PreprocessingConfig(BaseModel):
     target_dim_digital: int
@@ -53,9 +56,10 @@ def save(data, file):
 def concatenate_data(head, relation, tail, is_corrupted):
     sign = -1 if is_corrupted else 1
     return np.concatenate(
-        [head, relation, tail, sign*np.ones((len(head), 1))],
+        [head, relation, tail, sign * np.ones((len(head), 1))],
         axis=1,
     )
+
 
 def preprocess_pipeline(dir_path: str, config: PreprocessingConfig) -> None:
     for file in os.listdir(dir_path):
@@ -70,16 +74,18 @@ def preprocess_pipeline(dir_path: str, config: PreprocessingConfig) -> None:
             negative_sampler = CustomNegativeSampling(data, BernoulliNegativeSampler)
             negative_samples = negative_sampler.sample()
 
-            true_kg = execute_equivalent_preprocessing_steps(
-                data, dir_path, config
-            )
+            true_kg = execute_equivalent_preprocessing_steps(data, dir_path, config)
             false_kg = execute_equivalent_preprocessing_steps(
                 negative_samples, dir_path, config
             )
 
             # ndarray with head, tail, label; label=1 for true, -1 for corrupted
-            true_kg_array = concatenate_data(true_kg.head, true_kg.relation, true_kg.tail, False)
-            false_kg_array = concatenate_data(false_kg.head, false_kg.relation, false_kg.tail, True)
+            true_kg_array = concatenate_data(
+                true_kg.head, true_kg.relation, true_kg.tail, False
+            )
+            false_kg_array = concatenate_data(
+                false_kg.head, false_kg.relation, false_kg.tail, True
+            )
 
             data = np.concatenate([true_kg_array, false_kg_array])
             save(data, file)
@@ -123,7 +129,7 @@ class Embedder:
         )
 
     def embed_with_head_relation_sum(
-            self,
+        self,
     ) -> KnowledgeGraph:
         embedded_kg = self.embed_kg()
         embedded_kg.head = embedded_kg.head + embedded_kg.relation

@@ -58,7 +58,7 @@ class FB15kNLDCreation:
             if tail_nld[-1] is None:
                 missing_ids.append(tail_id)
 
-        #print("missing ids:", set(missing_ids))
+        # print("missing ids:", set(missing_ids))
 
         return head_nld, tail_nld
 

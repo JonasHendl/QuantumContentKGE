@@ -33,13 +33,16 @@ class CustomTripleDataset:
 
     def __getitem__(self, idx: int) -> Tuple[embedded_triple, Tensor]:
 
-        head, relation, tail = ( #this should already by a tensor of shape (3, embedding_length) TODO: check
+        (
+            head,
+            relation,
+            tail,
+        ) = (  # this should already by a tensor of shape (3, embedding_length) TODO: check
             self.data[idx, 0 : self.embedding_length],
             self.data[idx, self.embedding_length : self.embedding_length * 2],
             self.data[idx, self.embedding_length * 2 : self.embedding_length * 3],
         )
         return (head, relation, tail), self.data[idx, -1]
-
 
 
 class QuantumTraining:
@@ -60,14 +63,13 @@ class QuantumTraining:
         torch.set_default_device("cuda")
         torch.cuda.seed_all()
 
-
     def cost_fn(self, prediction, ground_truth) -> torch.Tensor:
         return torch.mean(torch.abs(prediction - ground_truth) ** (2 * self.kappa))
 
     def validate(self):
         pass
 
-#TODO: implement validation metrics
+    # TODO: implement validation metrics
 
     def init_dataloader(self, path: str):
         data = CustomTripleDataset(data_path=path)
@@ -92,9 +94,9 @@ class QuantumTraining:
 
                 # forward + backward + optimize
                 outputs = self.model.forward(inputs)
-                a = 0
-                #assert outputs.shape == labels.shape
-                #assert inputs[0].shape == outputs.shape
+
+                # assert outputs.shape == labels.shape
+                # assert inputs[0].shape == outputs.shape
                 loss = self.cost_fn(outputs, labels)
                 loss.backward()
                 self.opt.step()
@@ -102,7 +104,9 @@ class QuantumTraining:
                 # print statistics
                 running_loss += loss.item()
                 if i % 2 == 0:  # print every 2000 mini-batches
-                    print(f"[{epoch + 1}, {i + 1:5d}] loss: {running_loss / 2:.5f}")
+                    print(
+                        f"[{epoch + 1}, datapoint-{i + 1:5d}] loss: {running_loss / 2:.5f}"
+                    )
                     running_loss = 0.0
                 if i % self.config.validation_interval == 0:
                     self.validate()

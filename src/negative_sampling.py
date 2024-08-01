@@ -6,8 +6,6 @@ from pykeen.sampling import NegativeSampler
 from src.utils import create_entity_lookup_table
 
 
-
-
 class CustomNegativeSampling:
     def __init__(self, data: pd.DataFrame, negative_sampler: NegativeSampler):
         self.data = data
@@ -15,8 +13,6 @@ class CustomNegativeSampling:
         self.ent_id, self.id_ent = create_entity_lookup_table(
             data["head"].tolist() + data["tail"].tolist() + data["relation"].tolist()
         )
-
-
 
     def map_entities(self) -> Tuple[pd.Series, pd.Series, pd.Series]:
         id_head = self.data["head"].map(self.ent_id)
@@ -27,7 +23,9 @@ class CustomNegativeSampling:
     def _corrupt_batch(
         self, id_head: pd.Series, id_relation: pd.Series, id_tail: pd.Series
     ) -> torch.Tensor:
-        array = torch.LongTensor([id_head.values, id_relation.values, id_tail.values]).transpose(0, 1)
+        array = torch.LongTensor(
+            [id_head.values, id_relation.values, id_tail.values]
+        ).transpose(0, 1)
         negative_sampler = self.negative_sampler(mapped_triples=array, filtered=True)
         negative_samples = negative_sampler.corrupt_batch(array)
         return negative_samples
