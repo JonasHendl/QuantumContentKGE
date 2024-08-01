@@ -67,10 +67,48 @@ class QuantumTraining:
         return torch.mean(torch.abs(prediction - ground_truth) ** (2 * self.kappa))
 
     def validate(self):
+        """loop over validation data to calculate loss"""
+        loss = 0
+        for i, data in enumerate(self.val_loader, 0):
+            inputs, labels = data
+            outputs = self.model.forward(inputs)
+            loss += self.cost_fn(outputs, labels)
+        print(f"Validation loss: {loss / len(self.val_loader)}")
+        #calculate validation loss
+        #calculate MR, MRR, HITS@1, HITS@3, HITS@10
+
+    def mean_rank(self, prediction, ground_truth) -> float:
+        """Calculate the mean rank of the predictions"""
         pass
 
-    # TODO: implement validation metrics
 
+    # TODO: implement validation metrics
+    def train_epoch(self, epoch: int):
+        running_loss = 0.0
+        for i, data in enumerate(self.train_loader, 0):
+            # get the inputs; data is a list of [inputs, labels]
+            inputs, labels = data
+
+            # zero the parameter gradients
+            self.opt.zero_grad()
+
+            # forward + backward + optimize
+            outputs = self.model.forward(inputs)
+
+            # assert outputs.shape == labels.shape
+            # assert inputs[0].shape == outputs.shape
+            loss = self.cost_fn(outputs, labels)
+            loss.backward()
+            self.opt.step()
+
+            # print statistics
+            running_loss += loss.item()
+            n = 10
+            if i % n == 0 and i != 0:  # print every n mini-batches
+                print(
+                    f"[{epoch + 1}, datapoint-{i*self.config.batch_size + 1:5d}] loss: {running_loss / n:.5f}"
+                )
+                running_loss = 0.0
     def init_dataloader(self, path: str):
         data = CustomTripleDataset(data_path=path)
         return DataLoader(
@@ -82,31 +120,7 @@ class QuantumTraining:
 
     def training_loop(self):
 
-        for epoch in range(self.config.epochs):  # loop over the dataset multiple times
+        for epoch in range(self.config.epochs):  # loop over the dataset for each epoch
+            self.train_epoch(epoch)
+            self.validate()
 
-            running_loss = 0.0
-            for i, data in enumerate(self.train_loader, 0):
-                # get the inputs; data is a list of [inputs, labels]
-                inputs, labels = data
-
-                # zero the parameter gradients
-                self.opt.zero_grad()
-
-                # forward + backward + optimize
-                outputs = self.model.forward(inputs)
-
-                # assert outputs.shape == labels.shape
-                # assert inputs[0].shape == outputs.shape
-                loss = self.cost_fn(outputs, labels)
-                loss.backward()
-                self.opt.step()
-
-                # print statistics
-                running_loss += loss.item()
-                if i % 2 == 0:  # print every 2000 mini-batches
-                    print(
-                        f"[{epoch + 1}, datapoint-{i + 1:5d}] loss: {running_loss / 2:.5f}"
-                    )
-                    running_loss = 0.0
-                if i % self.config.validation_interval == 0:
-                    self.validate()
