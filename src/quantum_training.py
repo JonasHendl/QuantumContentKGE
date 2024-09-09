@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from typing import Tuple
 import numpy as np
 from torch import Tensor
-from src.quantum_circuit import QuantumSimulation
+from src.quantum_circuit import QuantumSimulation, forward
 import optax
 
 # from torch.utils.data import DataLoader
@@ -117,7 +117,7 @@ class QuantumTraining:
         return jnp.mean((prediction - ground_truth) ** (2 * self.kappa))
 
     def loss_fn(self, weights, features, labels):
-        predictions = self.model.forward(features, weights)
+        predictions = forward(features, weights, self.model.weights_wire_range)
         return self.cost_fn(predictions, labels)
 
     def validate(self, epoch):
@@ -125,7 +125,7 @@ class QuantumTraining:
         loss = []
         for i, data in enumerate(self.val_loader, 0):
             inputs, labels = data
-            predictions = self.model.forward(inputs, self.model.get_weights())
+            predictions = forward(inputs, self.model.get_weights(), self.model.weights_wire_range)
             loss.append(self.cost_fn(predictions, labels))
         average_loss = np.mean(loss)
         print(f"Validation loss: {average_loss}")
