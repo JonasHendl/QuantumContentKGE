@@ -1,6 +1,6 @@
-target_dim_digital:  16
+target_dim_digital:  32
 embedding_model_type: sentence_transformer
 embedding_model_name: paraphrase-MiniLM-L6-v2
 dimensionality_reduction_model: PCA
 kg: fb15k237
-sample_size: 100
+sample_size: 128

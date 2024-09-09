@@ -1,6 +1,6 @@
-  target_dim_digital: 16
-  strongly_entangling_layers: 2
-  batch_size: 32
+  target_dim_digital: 32
+  strongly_entangling_layers: 4
+  batch_size: 64
   learning_rate: 0.1
   epochs: 100
   train_path: "..\\data\\custom\\train.npy"

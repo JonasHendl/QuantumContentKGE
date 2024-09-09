@@ -1,15 +1,55 @@
 import logging
+import jax
+import jax.numpy as jnp
+from jax import grad, jit, vmap
 from pydantic import BaseModel
 from typing import Tuple
 import numpy as np
-import torch
-from src.quantum_circuit import QuantumSimulation
 from torch import Tensor
-from torch.utils.data import DataLoader
+from src.quantum_circuit import QuantumSimulation
+import optax
+
+# from torch.utils.data import DataLoader
 from torch.utils.tensorboard import SummaryWriter
+from jax.tree_util import tree_map
+from torch.utils import data
+
+embedded_triple = Tuple[
+    Tensor, Tensor, Tensor
+]  # todo fix typehinting; it is numpy array not torch tensor
 
 
-embedded_triple = Tuple[Tensor, Tensor, Tensor]
+def numpy_collate(batch):
+    return tree_map(np.asarray, data.default_collate(batch))
+
+
+class NumpyLoader(data.DataLoader):
+    def __init__(
+        self,
+        dataset,
+        batch_size=1,
+        shuffle=False,
+        sampler=None,
+        batch_sampler=None,
+        num_workers=0,
+        pin_memory=False,
+        drop_last=False,
+        timeout=0,
+        worker_init_fn=None,
+    ):
+        super().__init__(
+            dataset,
+            batch_size=batch_size,
+            shuffle=shuffle,
+            sampler=sampler,
+            batch_sampler=batch_sampler,
+            num_workers=num_workers,
+            collate_fn=numpy_collate,
+            pin_memory=pin_memory,
+            drop_last=drop_last,
+            timeout=timeout,
+            worker_init_fn=worker_init_fn,
+        )
 
 
 class TrainingConfig(BaseModel):
@@ -26,8 +66,8 @@ class TrainingConfig(BaseModel):
 class CustomTripleDataset:
     def __init__(self, data_path: str) -> None:
         data = np.load(data_path)
-        self.data = torch.from_numpy(data).to("cuda").requires_grad_(False)
-        self.embedding_length = int((self.data.shape[1] - 1) / 3)
+        self.data = np.array(data, dtype=jnp.float32)
+        self.embedding_length = (self.data.shape[1] - 1) // 3
         logging.info(f"embedding length: {self.embedding_length}")
 
     def __len__(self) -> int:
@@ -49,104 +89,86 @@ class CustomTripleDataset:
 
 class QuantumTraining:
 
-    def __init__(
-        self,
-        config: TrainingConfig,
-    ):
-        self.model = QuantumSimulation(config.target_dim_digital, config.strongly_entangling_layers)
-        self.opt = torch.optim.Adam(
-            [self.model.head_weights, self.model.tail_weights], lr=config.learning_rate
+    def __init__(self, config):
+        self.model = QuantumSimulation(
+            config.target_dim_digital, config.strongly_entangling_layers
         )
+        self.optimizer = optax.adam(config.learning_rate)
+        self.opt_state = self.optimizer.init(self.model.get_weights())
         self.kappa = 1
         self.config = config
         self.train_loader = self.init_dataloader(self.config.train_path)
         self.val_loader = self.init_dataloader(self.config.val_path)
         self.writer = SummaryWriter()
 
-        torch.set_default_device("cuda")
-        torch.cuda.seed_all()
-
         self.writer.add_hparams(
             {
-                'target_dim_digital': config.target_dim_digital,
-                'batch_size': config.batch_size,
-                'learning_rate': config.learning_rate,
-                'epochs': config.epochs,
-                'validation_interval': config.validation_interval,
-                'strongly_entangling_layers': config.strongly_entangling_layers
+                "target_dim_digital": config.target_dim_digital,
+                "batch_size": config.batch_size,
+                "learning_rate": config.learning_rate,
+                "epochs": config.epochs,
+                "validation_interval": config.validation_interval,
+                "strongly_entangling_layers": config.strongly_entangling_layers,
             },
-            {}
+            {},
         )
 
-    def cost_fn(self, prediction, ground_truth) -> torch.Tensor:
-        return torch.mean(torch.abs(prediction - ground_truth) ** (2 * self.kappa))
+    def cost_fn(self, prediction, ground_truth):
+        return jnp.mean((prediction - ground_truth) ** (2 * self.kappa))
 
-    def validate(self, epoch: int):
+    def loss_fn(self, weights, features, labels):
+        predictions = self.model.forward(features, weights)
+        return self.cost_fn(predictions, labels)
+
+    def validate(self, epoch):
         """loop over validation data to calculate loss"""
-        loss = 0
+        loss = []
         for i, data in enumerate(self.val_loader, 0):
             inputs, labels = data
-            outputs = self.model.forward(inputs)
-            loss += self.cost_fn(outputs, labels)
-        total_loss = loss / len(self.val_loader)
-        print(f"Validation loss: {loss / len(self.val_loader)}")
-        self.writer.add_scalar("Loss/val", total_loss, epoch)
-        # calculate validation loss
-        # calculate MR, MRR, HITS@1, HITS@3, HITS@10
+            predictions = self.model.forward(inputs, self.model.get_weights())
+            loss.append(self.cost_fn(predictions, labels))
+        average_loss = np.mean(loss)
+        print(f"Validation loss: {average_loss}")
+        self.writer.add_scalar("Loss/val", average_loss, epoch)
 
-    def mean_rank(self, prediction, ground_truth) -> float:
-        """Calculate the mean rank of the predictions"""
-        pass
-
-    # TODO: implement validation metrics
-    def train_epoch(self, epoch: int):
-        running_loss = 0.0
+    def train_epoch(self, epoch):
+        epoch_loss = []
         for i, data in enumerate(self.train_loader, 0):
-            # get the inputs; data is a list of [inputs, labels]
-            inputs, labels = data
+            features, labels = data
 
-            # zero the parameter gradients
-            self.opt.zero_grad()
-
-            # forward + backward + optimize
-            outputs = self.model.forward(inputs)
-
-            # assert outputs.shape == labels.shape
-            # assert inputs[0].shape == outputs.shape
-            loss = self.cost_fn(outputs, labels)
-            loss.backward()
-            self.opt.step()
-
-            # print statistics
-            running_loss += loss.item()
-
-            n = 4
-            avg_running_loss = running_loss / (i+1)
-            if i % n == 0 and i != 0:  # print every n mini-batches
-
+            #grad_fn = jax.grad(self.loss_fn)
+            weights = self.model.get_weights()
+            # print(weights[0].shape, features[0].shape, labels.shape)
+            loss, grads = jax.value_and_grad(self.loss_fn)(weights, features, labels)
+            updates, self.opt_state = self.optimizer.update(
+                grads, self.opt_state, weights
+            )
+            weights = optax.apply_updates(weights, updates)
+            self.model.set_weights(weights)
+            epoch_loss.append(loss)
+            n = 8
+            if i % n == 0 and i != 0:
                 print(
-                    f"[{epoch + 1}, datapoint-{i*self.config.batch_size + 1:5d}] loss: {avg_running_loss:.5f}"
+                    f"[{epoch + 1}, datapoint-{i * self.config.batch_size + 1:5d}] loss: {np.mean(epoch_loss):.5f}"
                 )
-        self.writer.add_scalar("EpochLoss/train", avg_running_loss, epoch)
+        print(f"Epoch {epoch} loss: {np.mean(epoch_loss)}")
+        self.writer.add_scalar("EpochLoss/train", np.mean(epoch_loss), epoch)
 
     def finish_training(self):
-        torch.save(self.model.head_weights, "head_weights.pth")
-        torch.save(self.model.tail_weights, "tail_weights.pth")
+        weights = self.model.get_weights()
+        np.save("head_weights.npy", weights[0])
+        np.save("tail_weights.npy", weights[1])
         self.writer.close()
         print("Finished Training")
 
-    def init_dataloader(self, path: str):
+    def init_dataloader(self, path):
         data = CustomTripleDataset(data_path=path)
-        return DataLoader(
-            data,
-            self.config.batch_size,
-            shuffle=True,
-            generator=torch.Generator(device="cuda"),
-        )
+        return NumpyLoader(data, self.config.batch_size, shuffle=True)
 
     def training_loop(self):
-        for epoch in range(self.config.epochs):  # loop over the dataset for each epoch
+        for epoch in range(self.config.epochs):
             self.train_epoch(epoch)
             if epoch % self.config.validation_interval == 0:
+                pass
                 self.validate(epoch)
         self.finish_training()
