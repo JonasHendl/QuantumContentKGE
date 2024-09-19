@@ -8,6 +8,7 @@ import numpy as np
 from torch import Tensor
 from src.quantum_circuit import QuantumSimulation, forward
 import optax
+import os
 
 # from torch.utils.data import DataLoader
 from torch.utils.tensorboard import SummaryWriter
@@ -117,7 +118,7 @@ class QuantumTraining:
         return jnp.mean((prediction - ground_truth) ** (2 * self.kappa))
 
     def loss_fn(self, weights, features, labels):
-        predictions = forward(features, weights, self.model.weights_wire_range)
+        predictions = forward(features, weights, self.model.max_wire)
         return self.cost_fn(predictions, labels)
 
     def validate(self, epoch):
@@ -125,7 +126,8 @@ class QuantumTraining:
         loss = []
         for i, data in enumerate(self.val_loader, 0):
             inputs, labels = data
-            predictions = forward(inputs, self.model.get_weights(), self.model.weights_wire_range)
+            inputs = jnp.array(inputs)
+            predictions = forward(inputs, self.model.get_weights(), self.model.max_wire)
             loss.append(self.cost_fn(predictions, labels))
         average_loss = np.mean(loss)
         print(f"Validation loss: {average_loss}")
@@ -135,8 +137,8 @@ class QuantumTraining:
         epoch_loss = []
         for i, data in enumerate(self.train_loader, 0):
             features, labels = data
-
-            #grad_fn = jax.grad(self.loss_fn)
+            features = jnp.array(features)
+            # grad_fn = jax.grad(self.loss_fn)
             weights = self.model.get_weights()
             # print(weights[0].shape, features[0].shape, labels.shape)
             loss, grads = jax.value_and_grad(self.loss_fn)(weights, features, labels)
@@ -147,10 +149,10 @@ class QuantumTraining:
             self.model.set_weights(weights)
             epoch_loss.append(loss)
             n = 8
-            if i % n == 0 and i != 0:
+            """if i % n == 0 and i != 0:
                 print(
                     f"[{epoch + 1}, datapoint-{i * self.config.batch_size + 1:5d}] loss: {np.mean(epoch_loss):.5f}"
-                )
+                )"""
         print(f"Epoch {epoch} loss: {np.mean(epoch_loss)}")
         self.writer.add_scalar("EpochLoss/train", np.mean(epoch_loss), epoch)
 
@@ -172,3 +174,40 @@ class QuantumTraining:
                 pass
                 self.validate(epoch)
         self.finish_training()
+
+
+def objective(trial, search_space):
+    exponent_target_dim_digital = trial.suggest_int(
+        "target_dim_digital",
+        search_space.target_dim_digital_low,
+        search_space.target_dim_digital_high,
+    )
+    target_dim_digital = 2**exponent_target_dim_digital
+    strongly_entangling_layers = trial.suggest_int(
+        "strongly_entangling_layers",
+        search_space.strongly_entangling_layers_low,
+        search_space.strongly_entangling_layers_high,
+    )
+    exponent_batch_size = trial.suggest_int(
+        "batch_size", search_space.batch_size_low, search_space.batch_size_high
+    )
+    batch_size = 2**exponent_batch_size
+    learning_rate = trial.suggest_loguniform(
+        "learning_rate", search_space.learning_rate_low, search_space.learning_rate_high
+    )
+    epochs = trial.suggest_int("epochs", search_space.epochs_low, search_space.epochs_high)
+    data_folder = search_space.data_folder
+    config = TrainingConfig(
+        target_dim_digital=target_dim_digital,
+        strongly_entangling_layers=strongly_entangling_layers,
+        batch_size=batch_size,
+        learning_rate=learning_rate,
+        epochs=epochs,
+        train_path=os.path.join(data_folder, str(target_dim_digital), "train" + ".npy"),
+        val_path=os.path.join(data_folder, str(target_dim_digital), "valid" + ".npy"),
+        validation_interval=search_space.validation_interval,
+    )
+
+    trainer = QuantumTraining(config)
+    trainer.training_loop()
+    return trainer.validate(epochs - 1)

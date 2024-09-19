@@ -31,11 +31,34 @@ class PreprocessingConfig(BaseModel):
     embedding_model_name: str = "paraphrase-MiniLM-L6-v2"
     dimensionality_reduction_model: str = "PCA"
     kg: str
+    kg_folder: str
+    data_folder: str
     sample_size: Optional[int] = None
 
 
+class SearchSpace(BaseModel):
+    target_dim_digital_low: int
+    target_dim_digital_high: int
+    strongly_entangling_layers_low: int
+    strongly_entangling_layers_high: int
+    batch_size_low: int
+    batch_size_high: int
+    learning_rate_low: float
+    learning_rate_high: float
+    epochs_low: int
+    epochs_high: int
+    embedding_model_type: str
+    embedding_model_name: str
+    dimensionality_reduction_model: str
+    kg: str
+    sample_size: int
+    data_folder: str
+    kg_folder: str
+    validation_interval: int
+
+
 def execute_equivalent_preprocessing_steps(
-    df: pd.DataFrame, fb_dir: str, config: PreprocessingConfig
+    df: pd.DataFrame, fb_dir: str, config
 ) -> KnowledgeGraph:
     # specific for fb15k237
     if config.kg == "fb15k237":
@@ -47,9 +70,12 @@ def execute_equivalent_preprocessing_steps(
     return embedder.embed_with_head_relation_sum()
 
 
-def save(data, file):
-    file_name = file.rsplit(".", 1)[0] + ".npy"
-    save_name = os.path.join("..\data\custom\\", file_name)
+def save(data, file, config):
+    save_folder = os.path.join(config.data_folder, str(config.target_dim_digital))
+    if not os.path.exists(save_folder):
+        os.makedirs(save_folder)
+    save_name = os.path.join(save_folder, file.rsplit(".", 1)[0] + ".npy")
+    logging.info(f"Saving {save_name}...")
     np.save(save_name, data)
 
 
@@ -61,11 +87,11 @@ def concatenate_data(head, relation, tail, is_corrupted):
     )
 
 
-def preprocess_pipeline(dir_path: str, config: PreprocessingConfig) -> None:
-    for file in os.listdir(dir_path):
+def preprocess_pipeline(config) -> None:
+    for file in os.listdir(config.kg_folder):
         if file.endswith(".txt"):
             logging.info(f"Preprocessing {file}...")
-            data_path = os.path.join(dir_path, file)
+            data_path = os.path.join(config.kg_folder, file)
             data = pd.read_csv(data_path, sep="\t")
             data.columns = ["head", "relation", "tail"]
             if config.sample_size is not None:
@@ -74,9 +100,11 @@ def preprocess_pipeline(dir_path: str, config: PreprocessingConfig) -> None:
             negative_sampler = CustomNegativeSampling(data, BernoulliNegativeSampler)
             negative_samples = negative_sampler.sample()
 
-            true_kg = execute_equivalent_preprocessing_steps(data, dir_path, config)
+            true_kg = execute_equivalent_preprocessing_steps(
+                data, config.kg_folder, config
+            )
             false_kg = execute_equivalent_preprocessing_steps(
-                negative_samples, dir_path, config
+                negative_samples, config.kg_folder, config
             )
 
             # ndarray with head, tail, label; label=1 for true, -1 for corrupted
@@ -88,7 +116,7 @@ def preprocess_pipeline(dir_path: str, config: PreprocessingConfig) -> None:
             )
 
             data = np.concatenate([true_kg_array, false_kg_array])
-            save(data, file)
+            save(data, file, config)
 
 
 class Embedder:
@@ -134,3 +162,27 @@ class Embedder:
         embedded_kg = self.embed_kg()
         embedded_kg.head = embedded_kg.head + embedded_kg.relation
         return embedded_kg
+
+
+def create_datasets(search_space):
+    for dimension in range(
+        search_space.target_dim_digital_low, search_space.target_dim_digital_high + 1
+    ):
+        check_if_exists = os.path.join(
+            search_space.data_folder, str(2 ** dimension), "train.npy"
+        )
+        if os.path.exists(check_if_exists):
+            logging.info(f"Dataset for target dimension: {2**dimension} already exists.")
+            continue
+        logging.info(f"Preprocessing for target dimension: {2**dimension}")
+        prepro_config = PreprocessingConfig(
+            target_dim_digital=2**dimension,
+            embedding_model_type="sentence_transformer",
+            embedding_model_name="paraphrase-MiniLM-L6-v2",
+            dimensionality_reduction_model="PCA",
+            kg=search_space.kg,
+            kg_folder=search_space.kg_folder,
+            data_folder=search_space.data_folder,
+            sample_size=search_space.sample_size,
+        )
+        preprocess_pipeline(prepro_config)

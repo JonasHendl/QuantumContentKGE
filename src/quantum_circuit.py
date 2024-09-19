@@ -13,10 +13,10 @@ def calc_prob_spo(probs):
     return 2 * probabilities_zero_state - jnp.ones(probabilities_zero_state.shape)
 
 
-def strongly_entangling_block(features, weights, weights_wire_range):
+def strongly_entangling_block(features, weights, wire_range):
     features = jax.nn.standardize(features)
-    MottonenStatePreparation(features, wires=weights_wire_range)
-    qml.StronglyEntanglingLayers(weights, wires=weights_wire_range)
+    MottonenStatePreparation(features, wires=wire_range)
+    qml.StronglyEntanglingLayers(weights, wires=wire_range)
 
 
 def control(block, features, weights, wire_range, condition=True, ancilla_qubit=[0]):
@@ -27,72 +27,72 @@ def control(block, features, weights, wire_range, condition=True, ancilla_qubit=
     )()
 
 
-dev = qml.device("default.qubit", wires=[*range(0, 5 + 1)])
+dev = qml.device("default.qubit", wires=[*range(0, 7 + 1)])
 
-@jax.jit
-@qml.qnode(dev, interface="jax-jit")
-def circuit(inputs, weights, weights_wire_range) -> ProbabilityMP:
+
+#@partial(jax.jit, static_argnums=(2,))
+@qml.qnode(dev, interface="jax")
+def circuit(inputs, weights, wire_range) -> ProbabilityMP:
     head, _, tail = inputs
     head_weights, tail_weights = weights
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
 
-    qml.ctrl(
-        partial(strongly_entangling_block, head, head_weights, [*range(1, 5 + 1)]),
-        control=ancilla_qubit,
-        control_values=True,
-    )()
     # TODO check if I have to switch to false, true according to paper. What would the difference be???
-
-    qml.ctrl(
-        partial(strongly_entangling_block, tail, tail_weights, [*range(1, 5 + 1)]),
-        control=ancilla_qubit,
-        control_values=False,
-    )()
+    control(strongly_entangling_block, head, head_weights, wire_range)
+    control(
+        strongly_entangling_block,
+        tail,
+        tail_weights,
+        condition=False,
+        wire_range=wire_range,
+    )
 
     qml.Hadamard(wires=ancilla_qubit)
     return qml.probs(wires=[0])
 
 
-def forward(features, weights, weights_wire_range):
-    expanded_circuit = vmap(circuit, in_axes=(0, None, None))
-    probs = expanded_circuit(features, weights, weights_wire_range)
-
-    plot = False
-    if plot:
-        print(probs)
-        print(weights[0])
-        print("__________________________")
-
+def forward(features, weights, wire_range):
+    expanded_circuit = vmap(circuit, in_axes=(1, None, None))
+    probs = expanded_circuit(features, weights, wire_range)
     prob_spo = calc_prob_spo(probs)
     return prob_spo
 
+
 class QuantumSimulation:
     def __init__(self, target_dim_digital: int, n_layers: int = 6) -> None:
-        self.N = int(jnp.log2(target_dim_digital))
-        logging.info(f"number of qubits w/o ancilla: {self.N}")
-        self.weights_wire_range = [*range(1, self.N + 1)]
+        self.max_wire = int(jnp.round(jnp.log2(target_dim_digital)).astype(jnp.int32))
+        logging.info(
+            f"number of qubits w/o ancilla: {self.max_wire}, Target dim: {target_dim_digital}"
+        )
 
-        shape = qml.StronglyEntanglingLayers.shape(n_layers=n_layers, n_wires=self.N)
+        shape = qml.StronglyEntanglingLayers.shape(
+            n_layers=n_layers, n_wires=self.max_wire
+        )
         self.head_weights = jax.random.uniform(jax.random.PRNGKey(0), shape)
         self.tail_weights = jax.random.uniform(jax.random.PRNGKey(1), shape)
+        self.max_wire = [*range(1, self.max_wire + 1)] # jnp.arange(1, self.max_wire + 1)
+        logging.info(f"max wire: {self.max_wire}")
 
-
-
-    def draw_circuit(self) -> None:
-        jax.config.update("jax_enable_x64", True)
-        expanded_circuit = vmap(circuit, in_axes=(0, None, None))
-        inputs = (jax.random.uniform(jax.random.PRNGKey(2), (1, self.N ** 2)),) * 3
-        fig, ax = qml.drawer.draw_mpl(
-            expanded_circuit, style="pennylane", expansion_strategy="device", show_matrices=True
-        )(inputs, self.get_weights(), self.weights_wire_range)
-        fig.savefig("circuit.svg", dpi=600)
+        # [*range( 1, self.max_wire + 1)]
 
     def prediction(self, inputs, weights):
-        return self.forward(inputs, weights)
+        return forward(inputs, weights, self.max_wire)
 
     def get_weights(self):
         return self.head_weights, self.tail_weights
 
     def set_weights(self, weights):
         self.head_weights, self.tail_weights = weights
+
+    '''def draw_circuit(self) -> None:
+            jax.config.update("jax_enable_x64", True)
+            expanded_circuit = vmap(circuit, in_axes=(1, None))
+            inputs = (jax.random.uniform(jax.random.PRNGKey(2), (1, self.N**2)),) * 3
+            fig, ax = qml.drawer.draw_mpl(
+                expanded_circuit,
+                style="pennylane",
+                expansion_strategy="device",
+                show_matrices=True,
+            )(inputs, self.get_weights(), self.max_wire)
+            fig.savefig("circuit.svg", dpi=600)'''
