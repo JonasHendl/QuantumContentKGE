@@ -51,10 +51,10 @@ class SearchSpace(BaseModel):
     embedding_model_name: str
     dimensionality_reduction_model: str
     kg: str
-    sample_size: int
     data_folder: str
     kg_folder: str
     validation_interval: int
+    sample_size: Optional[int] = None
 
 
 def execute_equivalent_preprocessing_steps(

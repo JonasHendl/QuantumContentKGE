@@ -12,7 +12,6 @@ embedding_model_type: sentence_transformer
 embedding_model_name: paraphrase-MiniLM-L6-v2
 dimensionality_reduction_model: PCA
 kg: fb15k237
-sample_size: 256
 data_folder: "..\\data\\custom\\"
 kg_folder: "..\\data\\datasets_knowledge_embedding\\FB15K-237"
 validation_interval: 5
