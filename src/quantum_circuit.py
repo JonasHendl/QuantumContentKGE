@@ -1,11 +1,13 @@
-from functools import partial
 import logging
+from functools import partial
+
 import jax
 import jax.numpy as jnp
 import pennylane as qml
-from pennylane.measurements import ProbabilityMP
-from pennylane import AmplitudeEmbedding, MottonenStatePreparation #Depending on which you use the plot looks different
 from jax import vmap
+from pennylane import (  # Depending on which you use the plot looks different
+    AmplitudeEmbedding, MottonenStatePreparation)
+from pennylane.measurements import ProbabilityMP
 
 
 def calc_prob_spo(probs):
@@ -13,15 +15,15 @@ def calc_prob_spo(probs):
     return 2 * probabilities_zero_state - jnp.ones(probabilities_zero_state.shape)
 
 
-def strongly_entangling_block(features, weights, wire_range):
+def strongly_entangling_block(features, weights, max_wire):
     features = jax.nn.standardize(features)
-    MottonenStatePreparation(features, wires=range(1, wire_range+1))
-    qml.StronglyEntanglingLayers(weights, wires=range(1, wire_range+1))
+    MottonenStatePreparation(features, wires=range(1, max_wire + 1))
+    qml.StronglyEntanglingLayers(weights, wires=range(1, max_wire + 1))
 
 
-def control(block, features, weights, wire_range, condition=True, ancilla_qubit=[0]):
+def control(block, features, weights, max_wire, condition=True, ancilla_qubit=[0]):
     qml.ctrl(
-        partial(block, features, weights, wire_range),
+        partial(block, features, weights, max_wire),
         control=ancilla_qubit,
         control_values=condition,
     )()
@@ -30,29 +32,30 @@ def control(block, features, weights, wire_range, condition=True, ancilla_qubit=
 dev = qml.device("default.qubit", wires=[*range(0, 7 + 1)])
 
 
-@partial(jax.jit, static_argnames=['max_wire'])
+@partial(jax.jit, static_argnames=["max_wire"])
 @qml.qnode(dev, interface="jax-jit")
 def circuit(inputs, weights, max_wire) -> ProbabilityMP:
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
 
     # TODO check if I have to switch to false, true according to paper. What would the difference be???
-    control(strongly_entangling_block, inputs[0], weights[0], max_wire)
+    subject_predicate = jnp.add(inputs[0], inputs[1])
+    control(strongly_entangling_block, subject_predicate, weights[0], max_wire)
     control(
         strongly_entangling_block,
         inputs[-1],
         weights[-1],
         condition=False,
-        wire_range=max_wire,
+        max_wire=max_wire,
     )
 
     qml.Hadamard(wires=ancilla_qubit)
     return qml.probs(wires=[0])
 
 
-def forward(features, weights, wire_range):
+def forward(features, weights, max_wire):
     expanded_circuit = vmap(circuit, in_axes=(1, None, None))
-    probs = expanded_circuit(features, weights, wire_range)
+    probs = expanded_circuit(features, weights, max_wire)
     prob_spo = calc_prob_spo(probs)
     return prob_spo
 
@@ -69,12 +72,9 @@ class QuantumSimulation:
         )
         self.head_weights = jax.random.uniform(jax.random.PRNGKey(0), shape)
         self.tail_weights = jax.random.uniform(jax.random.PRNGKey(1), shape)
-        self.wire_range =  jnp.arange(1, self.max_wire + 1)
-        logging.info(f"max wire: {self.max_wire}")
-        logging.info(f"wire range: {self.wire_range}")
 
-    def prediction(self, inputs, weights):
-        return forward(inputs, weights, self.wire_range)
+    def predict(self, inputs):
+        return forward(inputs, self.get_weights(), self.max_wire)
 
     def get_weights(self):
         return self.head_weights, self.tail_weights
@@ -82,7 +82,7 @@ class QuantumSimulation:
     def set_weights(self, weights):
         self.head_weights, self.tail_weights = weights
 
-    '''def draw_circuit(self) -> None:
+    """def draw_circuit(self) -> None:
             jax.config.update("jax_enable_x64", True)
             expanded_circuit = vmap(circuit, in_axes=(1, None))
             inputs = (jax.random.uniform(jax.random.PRNGKey(2), (1, self.N**2)),) * 3
@@ -92,4 +92,4 @@ class QuantumSimulation:
                 expansion_strategy="device",
                 show_matrices=True,
             )(inputs, self.get_weights(), self.max_wire)
-            fig.savefig("circuit.svg", dpi=600)'''
+            fig.savefig("circuit.svg", dpi=600)"""

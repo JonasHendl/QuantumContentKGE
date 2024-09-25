@@ -3,6 +3,7 @@ from typing import List, Mapping, Tuple
 import pandas as pd
 import torch
 from pykeen.sampling import NegativeSampler
+
 from src.utils import create_entity_lookup_table
 
 

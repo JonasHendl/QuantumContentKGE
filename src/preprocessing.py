@@ -1,60 +1,22 @@
 # imports
-import os
-
-import pandas as pd
-from torch import Tensor
-import numpy as np
-from pykeen.sampling.bernoulli_negative_sampler import BernoulliNegativeSampler
-from src.negative_sampling import CustomNegativeSampling
-from pydantic import BaseModel
-from sentence_transformers import SentenceTransformer
-from sklearn.decomposition import PCA
-from src.fb_15k_preprocessing import FB15kNLDCreation
-from src.constants import entities, relations, embedded_relations, embedded_entities
-from typing import Optional, Any
-
 # logging
 import logging
+import os
+
+import numpy as np
+import pandas as pd
+from pykeen.sampling.bernoulli_negative_sampler import BernoulliNegativeSampler
+from sentence_transformers import SentenceTransformer
+from sklearn.decomposition import PCA
+from torch import Tensor
+
+from src.constants import (embedded_entities, embedded_relations, entities,
+                           relations)
+from src.dataclasses import KnowledgeGraph, PreprocessingConfig
+from src.fb_15k_preprocessing import FB15kNLDCreation
+from src.negative_sampling import CustomNegativeSampling
 
 logging.basicConfig(level=logging.INFO)
-
-
-class KnowledgeGraph(BaseModel):
-    head: Any
-    relation: Any
-    tail: Any
-
-
-class PreprocessingConfig(BaseModel):
-    target_dim_digital: int
-    embedding_model_type: str = "sentence_transformer"
-    embedding_model_name: str = "paraphrase-MiniLM-L6-v2"
-    dimensionality_reduction_model: str = "PCA"
-    kg: str
-    kg_folder: str
-    data_folder: str
-    sample_size: Optional[int] = None
-
-
-class SearchSpace(BaseModel):
-    target_dim_digital_low: int
-    target_dim_digital_high: int
-    strongly_entangling_layers_low: int
-    strongly_entangling_layers_high: int
-    batch_size_low: int
-    batch_size_high: int
-    learning_rate_low: float
-    learning_rate_high: float
-    epochs_low: int
-    epochs_high: int
-    embedding_model_type: str
-    embedding_model_name: str
-    dimensionality_reduction_model: str
-    kg: str
-    data_folder: str
-    kg_folder: str
-    validation_interval: int
-    sample_size: Optional[int] = None
 
 
 def execute_equivalent_preprocessing_steps(
@@ -67,11 +29,11 @@ def execute_equivalent_preprocessing_steps(
         raise ValueError(f"Knowledge graph {config.kg} not supported")
 
     embedder = Embedder(nld_df, config)
-    return embedder.embed_with_head_relation_sum()
+    return embedder.embed_kg()
 
 
 def save(data, file, config):
-    save_folder = os.path.join(config.data_folder, str(config.target_dim_digital))
+    save_folder = create_dir_path(config, config.target_dim_digital)
     if not os.path.exists(save_folder):
         os.makedirs(save_folder)
     save_name = os.path.join(save_folder, file.rsplit(".", 1)[0] + ".npy")
@@ -164,15 +126,22 @@ class Embedder:
         return embedded_kg
 
 
+def create_dir_path(config, dimension):
+    return os.path.join(
+        config.data_folder, f"dim_{str(dimension)}_samples_{config.sample_size}"
+    )
+
+
 def create_datasets(search_space):
     for dimension in range(
         search_space.target_dim_digital_low, search_space.target_dim_digital_high + 1
     ):
-        check_if_exists = os.path.join(
-            search_space.data_folder, str(2 ** dimension), "train.npy"
-        )
+        dir_path = create_dir_path(search_space, 2**dimension)
+        check_if_exists = os.path.join(dir_path, "train.npy")
         if os.path.exists(check_if_exists):
-            logging.info(f"Dataset for target dimension: {2**dimension} already exists.")
+            logging.info(
+                f"Dataset for this setup {dir_path} already exists."
+            )
             continue
         logging.info(f"Preprocessing for target dimension: {2**dimension}")
         prepro_config = PreprocessingConfig(

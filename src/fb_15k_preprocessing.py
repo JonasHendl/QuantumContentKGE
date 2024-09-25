@@ -1,10 +1,10 @@
-import pandas as pd
 import json
 import os
-
 from typing import Tuple
-from src.constants import entities, relations
 
+import pandas as pd
+
+from src.constants import entities, relations
 
 """Dataset specific preprocessing """
 
