@@ -47,8 +47,10 @@ def filter_known_triples(triples, known_triples):
 def init_dataset(path):
     return CustomTripleDataset(data_path=path)
 
+
 def init_dataloader(dataset, batch_size):
     return NumpyLoader(dataset, batch_size=batch_size)
+
 
 def create_evaluation_triples(triple, all_entities, mode=["head", "tail"]):
     # For h, r, e  or e, r, t create a triple
@@ -66,7 +68,7 @@ def create_evaluation_triples(triple, all_entities, mode=["head", "tail"]):
 def evaluate_model(model, triples, batch_size=128):
     scores = []
     for i in range(0, len(triples), batch_size):
-        batch = triples[i:i + batch_size]
+        batch = triples[i : i + batch_size]
         batch = np.array(batch).reshape(3, -1, len(batch[0][0]))
         batch_scores = model.predict(batch)
         scores.extend(batch_scores)
@@ -80,7 +82,6 @@ def rank_eval_pipeline(model, eval_path: str, paths: List[str], mode="head"):
     all_entities = np.empty(shape=(0, eval_dataset.embedding_length))
     existing_triples = eval_dataset.get_known_triples()
 
-
     paths = [eval_path] + paths
     for path in paths:
         dataset = init_dataset(path)
@@ -89,18 +90,34 @@ def rank_eval_pipeline(model, eval_path: str, paths: List[str], mode="head"):
         all_entities = np.vstack([all_entities, other_entities])
 
     existing_triples_percentage = 1
-    existing_triples = set(list(existing_triples)[:int(len(existing_triples) * existing_triples_percentage)])
+    existing_triples = set(
+        list(existing_triples)[
+            : int(len(existing_triples) * existing_triples_percentage)
+        ]
+    )
     ranks = []
     for existing_triple in existing_triples:
 
         score = model.predict(np.expand_dims(existing_triple, axis=1))[0]
-        evaluation_triples = create_evaluation_triples(existing_triple, all_entities, mode)
+        evaluation_triples = create_evaluation_triples(
+            existing_triple, all_entities, mode
+        )
         evaluation_triples_percentage = 1
-        evaluation_triples = evaluation_triples[:int(len(evaluation_triples) * evaluation_triples_percentage)]
-        evaluation_triples = filter_known_triples(evaluation_triples, all_known_triples) # To calculate the filtered score
+        evaluation_triples = evaluation_triples[
+            : int(len(evaluation_triples) * evaluation_triples_percentage)
+        ]
+        evaluation_triples = filter_known_triples(
+            evaluation_triples, all_known_triples
+        )  # To calculate the filtered score
         evaluation_triples_scores = evaluate_model(model, evaluation_triples)
-        pessimistic_rank = np.sum(float(score) <= np.array(evaluation_triples_scores)) + adjust_for_1_indexing # pessimistic rank
-        optimistic_rank = np.sum(float(score) < np.array(evaluation_triples_scores)) + adjust_for_1_indexing # optimistic rank
+        pessimistic_rank = (
+            np.sum(float(score) <= np.array(evaluation_triples_scores))
+            + adjust_for_1_indexing
+        )  # pessimistic rank
+        optimistic_rank = (
+            np.sum(float(score) < np.array(evaluation_triples_scores))
+            + adjust_for_1_indexing
+        )  # optimistic rank
         # following pykeen: https://pykeen.readthedocs.io/en/stable/tutorial/understanding_evaluation.html
         # score = 0.5; evaluation_triples_scores = [0.2, 0.5, 0.5, 0.8]
         # [0.2, 0.5, 0.5, 0.8] -> [False, True, True, True] -> [0, 1, 1, 1] -> sum = 3

@@ -28,7 +28,7 @@ study = optuna.create_study(
     pruner=optuna.pruners.HyperbandPruner(),
     storage=storage_name,
     study_name=study_name,
-    load_if_exists=True
+    load_if_exists=True,
 )
 
 study.optimize(partial(objective, search_space=search_space), n_trials=400)

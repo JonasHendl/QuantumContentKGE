@@ -6,7 +6,9 @@ import jax.numpy as jnp
 import pennylane as qml
 from jax import vmap
 from pennylane import (  # Depending on which you use the plot looks different
-    AmplitudeEmbedding, MottonenStatePreparation)
+    AmplitudeEmbedding,
+    MottonenStatePreparation,
+)
 from pennylane.measurements import ProbabilityMP
 
 

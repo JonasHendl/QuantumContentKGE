@@ -81,10 +81,14 @@ class QuantumTraining:
         np.save("weights.npy", weights)  # TODO: add trial name
 
         if validation_loss < 0.95:
-            metrics = rank_eval_pipeline(self.model, self.config.train_path, [self.config.val_path])
+            metrics = rank_eval_pipeline(
+                self.model, self.config.train_path, [self.config.val_path]
+            )
             logging.info(f"Metrics: {metrics}")
             self.writer.add_scalar("Metrics/MeanRank", metrics["mean_rank"], 0)
-            self.writer.add_scalar("Metrics/MeanReciprocalRank", metrics["mean_reciprocal_rank"], 0)
+            self.writer.add_scalar(
+                "Metrics/MeanReciprocalRank", metrics["mean_reciprocal_rank"], 0
+            )
             self.writer.add_scalar("Metrics/HitsAt1", metrics["hits_at_1"], 0)
             self.writer.add_scalar("Metrics/HitsAt3", metrics["hits_at_3"], 0)
             self.writer.add_scalar("Metrics/HitsAt10", metrics["hits_at_10"], 0)
@@ -118,7 +122,10 @@ def objective(trial, search_space):
     )
     batch_size = 2**exponent_batch_size
     learning_rate = trial.suggest_float(
-        "learning_rate", search_space.learning_rate_low, search_space.learning_rate_high, log=True
+        "learning_rate",
+        search_space.learning_rate_low,
+        search_space.learning_rate_high,
+        log=True,
     )
     dir_path = create_dir_path(search_space, target_dim_digital)
     config = TrainingConfig(
@@ -132,7 +139,6 @@ def objective(trial, search_space):
     )
 
     trainer = QuantumTraining(config)
-
 
     for epoch in range(trainer.config.epochs):
         trainer.train_epoch(epoch)
