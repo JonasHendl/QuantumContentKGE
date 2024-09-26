@@ -39,7 +39,7 @@ def get_all_scores(model, triples):
 def filter_known_triples(triples, known_triples):
     filtered_triples = []
     for triple in triples:
-        if triple not in known_triples:
+        if tuple(triple) not in known_triples:
             filtered_triples.append(triple)
     return filtered_triples
 
@@ -50,23 +50,24 @@ def init_dataset(path):
 def init_dataloader(dataset, batch_size):
     return NumpyLoader(dataset, batch_size=batch_size)
 
-def create_evaluation_triples(triple, all_entities, mode="head"):
-    # For every h, r, e create a triple
+def create_evaluation_triples(triple, all_entities, mode=["head", "tail"]):
+    # For h, r, e  or e, r, t create a triple
     evaluation_triples = []
     head, relation, tail = triple
     for entity in all_entities:
-        if mode == "head":
+        entity = tuple(entity)
+        if "head" in mode:
             evaluation_triples.append((entity, relation, tail))
-        else:
+        if "tail" in mode:
             evaluation_triples.append((head, relation, entity))
     return evaluation_triples
 
 
-def evaluate_model(model, triples, batch_size=16):
+def evaluate_model(model, triples, batch_size=128):
     scores = []
     for i in range(0, len(triples), batch_size):
         batch = triples[i:i + batch_size]
-        batch = np.array(batch).reshape(3, -1, batch[0][0].shape[-1])
+        batch = np.array(batch).reshape(3, -1, len(batch[0][0]))
         batch_scores = model.predict(batch)
         scores.extend(batch_scores)
     return scores
@@ -74,10 +75,10 @@ def evaluate_model(model, triples, batch_size=16):
 
 def rank_eval_pipeline(model, eval_path: str, paths: List[str], mode="head"):
     all_known_triples = set()
-
+    adjust_for_1_indexing = 1
     eval_dataset = init_dataset(eval_path)
-    all_entities = np.empty(shape=(0, 8))
-    eval_triples = eval_dataset.get_known_triples()
+    all_entities = np.empty(shape=(0, eval_dataset.embedding_length))
+    existing_triples = eval_dataset.get_known_triples()
 
 
     paths = [eval_path] + paths
@@ -87,14 +88,25 @@ def rank_eval_pipeline(model, eval_path: str, paths: List[str], mode="head"):
         other_entities = dataset.get_all_entities()
         all_entities = np.vstack([all_entities, other_entities])
 
+    existing_triples_percentage = 1
+    existing_triples = set(list(existing_triples)[:int(len(existing_triples) * existing_triples_percentage)])
     ranks = []
-    for triple in eval_triples:
-        score = model.predict(np.expand_dims(triple, axis=1))[0]
-        evaluation_triples = create_evaluation_triples(triple, all_entities, mode)
-        # Filter out known triples or rather filter the results
+    for existing_triple in existing_triples:
+
+        score = model.predict(np.expand_dims(existing_triple, axis=1))[0]
+        evaluation_triples = create_evaluation_triples(existing_triple, all_entities, mode)
+        evaluation_triples_percentage = 1
+        evaluation_triples = evaluation_triples[:int(len(evaluation_triples) * evaluation_triples_percentage)]
+        evaluation_triples = filter_known_triples(evaluation_triples, all_known_triples) # To calculate the filtered score
         evaluation_triples_scores = evaluate_model(model, evaluation_triples)
-        rank = np.sum(float(score)>= np.array(evaluation_triples_scores))
-        ranks.append(rank)
+        pessimistic_rank = np.sum(float(score) <= np.array(evaluation_triples_scores)) + adjust_for_1_indexing # pessimistic rank
+        optimistic_rank = np.sum(float(score) < np.array(evaluation_triples_scores)) + adjust_for_1_indexing # optimistic rank
+        # following pykeen: https://pykeen.readthedocs.io/en/stable/tutorial/understanding_evaluation.html
+        # score = 0.5; evaluation_triples_scores = [0.2, 0.5, 0.5, 0.8]
+        # [0.2, 0.5, 0.5, 0.8] -> [False, True, True, True] -> [0, 1, 1, 1] -> sum = 3
+        # optimistic rank -> 2, pessimistic rank -> 4
+        realistic_rank = int((pessimistic_rank + optimistic_rank) / 2)
+        ranks.append(realistic_rank)
 
     metrics = aggregate_metrics(ranks)
     return metrics
