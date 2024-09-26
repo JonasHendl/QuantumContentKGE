@@ -56,7 +56,7 @@ def preprocess_pipeline(config) -> None:
             data_path = os.path.join(config.kg_folder, file)
             data = pd.read_csv(data_path, sep="\t")
             data.columns = ["head", "relation", "tail"]
-            if config.sample_size is not None:
+            if config.sample_size is not None and config.sample_size < data.shape[0]:
                 data = data.sample(n=config.sample_size, random_state=42)
 
             negative_sampler = CustomNegativeSampling(data, BernoulliNegativeSampler)

@@ -2,3 +2,8 @@
 /data/
 /tutorials/
 sqlite/
+src/__pycache__/
+*.npy
+*.dbo
+*.db
+notebooks/runs/

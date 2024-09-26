@@ -11,7 +11,6 @@ class TrainingConfig(BaseModel):
     epochs: int
     train_path: str
     val_path: str
-    validation_interval: int
 
 
 class KnowledgeGraph(BaseModel):
@@ -47,5 +46,4 @@ class SearchSpace(BaseModel):
     kg: str
     data_folder: str
     kg_folder: str
-    validation_interval: int
     sample_size: Optional[int] = None
