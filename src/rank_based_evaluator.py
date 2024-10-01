@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Tuple
 
 import numpy as np
 from autoray import shape
@@ -74,33 +74,40 @@ def evaluate_model(model, triples, batch_size=128):
         scores.extend(batch_scores)
     return scores
 
-
-def rank_eval_pipeline(model, eval_path: str, paths: List[str], mode="head"):
+def ddd(paths, embedding, embedding_length) -> Tuple[np.ndarray, set]:
+    all_entities = np.empty(shape=(0, embedding_length))
     all_known_triples = set()
-    adjust_for_1_indexing = 1
-    eval_dataset = init_dataset(eval_path)
-    all_entities = np.empty(shape=(0, eval_dataset.embedding_length))
-    existing_triples = eval_dataset.get_known_triples()
-
-    paths = [eval_path] + paths
     for path in paths:
         dataset = init_dataset(path)
-        all_known_triples = all_known_triples.union(set(dataset.get_known_triples()))
         other_entities = dataset.get_all_entities()
         all_entities = np.vstack([all_entities, other_entities])
+        all_known_triples = all_known_triples.union(set(dataset.get_known_triples()))
+
+    return all_entities, all_known_triples
+
+
+def rank_eval_pipeline(model, eval_path: str, paths: List[str], mode="head"):
+
+    adjust_for_1_indexing = 1
+    eval_dataset = init_dataset(eval_path)
+    paths = [eval_path] + paths
+
+    all_unique_entities, all_known_triples = ddd(paths, model, embedding_length=eval_dataset.embedding_length)
+
+    true_triples_to_evaluate = eval_dataset.get_known_triples()
 
     existing_triples_percentage = 1
-    existing_triples = set(
-        list(existing_triples)[
-            : int(len(existing_triples) * existing_triples_percentage)
+    true_triples_to_evaluate = set(
+        list(true_triples_to_evaluate)[
+            : int(len(true_triples_to_evaluate) * existing_triples_percentage)
         ]
     )
     ranks = []
-    for existing_triple in existing_triples:
+    for true_triple_to_eval in true_triples_to_evaluate:
 
-        score = model.predict(np.expand_dims(existing_triple, axis=1))[0]
+        score = model.predict(np.expand_dims(true_triple_to_eval, axis=1))[0]
         evaluation_triples = create_evaluation_triples(
-            existing_triple, all_entities, mode
+            true_triple_to_eval, all_unique_entities, mode
         )
         evaluation_triples_percentage = 1
         evaluation_triples = evaluation_triples[
