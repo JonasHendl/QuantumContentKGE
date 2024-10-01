@@ -1,7 +1,7 @@
+import logging
 from typing import List, Tuple
 
 import numpy as np
-from autoray import shape
 
 from src.quantum_training import CustomTripleDataset, NumpyLoader
 
@@ -74,7 +74,7 @@ def evaluate_model(model, triples, batch_size=128):
         scores.extend(batch_scores)
     return scores
 
-def ddd(paths, embedding, embedding_length) -> Tuple[np.ndarray, set]:
+def get_unique_entities_and_triples(paths, embedding_length) -> Tuple[np.ndarray, set]:
     all_entities = np.empty(shape=(0, embedding_length))
     all_known_triples = set()
     for path in paths:
@@ -87,12 +87,12 @@ def ddd(paths, embedding, embedding_length) -> Tuple[np.ndarray, set]:
 
 
 def rank_eval_pipeline(model, eval_path: str, paths: List[str], mode="head"):
-
+    logging.info("Executing ranked based evaluation pipeline. Caution: This is slow.")
     adjust_for_1_indexing = 1
     eval_dataset = init_dataset(eval_path)
     paths = [eval_path] + paths
 
-    all_unique_entities, all_known_triples = ddd(paths, model, embedding_length=eval_dataset.embedding_length)
+    all_unique_entities, all_known_triples = get_unique_entities_and_triples(paths, embedding_length=eval_dataset.embedding_length)
 
     true_triples_to_evaluate = eval_dataset.get_known_triples()
 

@@ -13,4 +13,4 @@ dimensionality_reduction_model: PCA
 kg: fb15k237
 data_folder: "..\\data\\custom\\"
 kg_folder: "..\\data\\datasets_knowledge_embedding\\FB15K-237"
-sample_size: 1000
+sample_size: 128

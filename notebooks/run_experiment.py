@@ -21,7 +21,7 @@ search_space_path = "..\\experiments\\example\\search_space.yaml"
 search_space = load_search_space(search_space_path)
 create_datasets(search_space)
 
-study_name = "first_hpo_run_1k"  # Unique identifier of the study.
+study_name = "first_hpo_run_test"  # Unique identifier of the study.
 storage_name = "sqlite:///{}.db".format(study_name)
 study = optuna.create_study(
     direction="minimize",
