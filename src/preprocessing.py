@@ -17,6 +17,7 @@ from src.negative_sampling import CustomNegativeSampling
 
 logging.basicConfig(level=logging.INFO)
 
+
 def save(data, file, config, optional_specifier=""):
     save_folder = create_dir_path(config, config.target_dim_digital)
     if not os.path.exists(save_folder):
@@ -31,7 +32,6 @@ def save(data, file, config, optional_specifier=""):
 def get_class_label(data, is_corrupted):
     sign = -1 if is_corrupted else 1
     return sign * np.ones((data.shape[0], 1))
-
 
 
 def create_nld_version(
@@ -81,12 +81,15 @@ def preprocess_pipeline(config) -> None:
         data = nld_data[key]
         data = np.array(data)
         data, labels = create_negative_samples(data, config.neg_per_pos_sample)
-        data = pd.DataFrame(data).map(lambda x: lookup_table.get(x))  #applymap
+        data = pd.DataFrame(data).map(lambda x: lookup_table.get(x))  # applymap
         data["label"] = labels
         save(data, key, config)
 
+
 def create_negative_samples(positive_samples, neg_per_pos_samples=2) -> np.ndarray:
-    negative_sampler = CustomNegativeSampling(positive_samples, BernoulliNegativeSampler)
+    negative_sampler = CustomNegativeSampling(
+        positive_samples, BernoulliNegativeSampler
+    )
     negative_samples = negative_sampler.sample(positive_samples, neg_per_pos_samples)
     if negative_samples.ndim == 3:
         negative_samples = negative_samples.reshape(-1, negative_samples.shape[-1])
@@ -96,9 +99,10 @@ def create_negative_samples(positive_samples, neg_per_pos_samples=2) -> np.ndarr
     labels = np.vstack((pos_labels, neg_labels))
     return np.concatenate([positive_samples, negative_samples]), labels
 
+
 class Embedder:
     """Embeds the nld features of the entities and relations in the dataset
-     using a pre-trained sentence transformer model."""
+    using a pre-trained sentence transformer model."""
 
     def __init__(self, embedding_config: PreprocessingConfig):
         self.embedded_data = {}

@@ -47,8 +47,8 @@ class CustomTripleDataset:
     def __init__(self, data_path: str) -> None:
         self.data = np.load(data_path, allow_pickle=True)
         self.embedding_length = len(self.data[0][1])
-        #self.data = np.array(data, dtype=jnp.float32)
-        #logging.info(f"embedding length: {self.embedding_length}")
+        # self.data = np.array(data, dtype=jnp.float32)
+        # logging.info(f"embedding length: {self.embedding_length}")
 
     def __len__(self) -> int:
         return self.data.shape[0]
@@ -84,7 +84,5 @@ class CustomTripleDataset:
             )
             # Check if self.data[i, -1] is +1 for true triples
             if self.data[i, -1] == 1:
-                known_triples.add(
-                    (tuple(head), tuple(relation), tuple(tail))
-                )
+                known_triples.add((tuple(head), tuple(relation), tuple(tail)))
         return known_triples

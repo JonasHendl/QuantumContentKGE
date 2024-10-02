@@ -124,7 +124,9 @@ def objective(trial, search_space):
         intermediate_value = trainer.validate()
         if intermediate_value < best_intermediate_value:
             best_intermediate_value = intermediate_value
-            trial.set_user_attr("best_intermediate_value", (best_intermediate_value, epoch))
+            trial.set_user_attr(
+                "best_intermediate_value", (best_intermediate_value, epoch)
+            )
             if best_intermediate_value < 0.90:
                 trainer.report_rank_based_metrics(trial)
 
