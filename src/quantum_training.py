@@ -6,6 +6,7 @@ import jax.numpy as jnp
 import numpy as np
 import optax
 import optuna
+from torch.nn.functional import dropout
 
 from src.data_loaders import CustomTripleDataset, NumpyLoader
 from src.dataclasses import TrainingConfig
@@ -31,7 +32,7 @@ class QuantumTraining:
         return jnp.mean((prediction - ground_truth) ** (2 * self.kappa))
 
     def loss_fn(self, weights, features, labels):
-        predictions = forward(features, weights, self.model.max_wire)
+        predictions = forward(features, weights, self.model.max_wire, mode="train", dropout=self.config.dropout)
         return self.cost_fn(predictions, labels)
 
     def validate(self):
@@ -40,7 +41,7 @@ class QuantumTraining:
         for i, data in enumerate(self.val_loader, 0):
             inputs, labels = data
             inputs = jnp.array(inputs)
-            predictions = forward(inputs, self.model.get_weights(), self.model.max_wire)
+            predictions = forward(inputs, self.model.get_weights(), self.model.max_wire, mode="eval")
             loss.append(self.cost_fn(predictions, labels))
         average_loss = np.mean(loss)
         print(f"Validation loss: {average_loss}")
@@ -106,6 +107,9 @@ def objective(trial, search_space):
         search_space.learning_rate_high,
         log=True,
     )
+    dropout = trial.suggest_float(
+        "dropout", search_space.dropout_low, search_space.dropout_high
+    )
     dir_path = create_dir_path(search_space, target_dim_digital)
     config = TrainingConfig(
         target_dim_digital=target_dim_digital,
@@ -115,6 +119,7 @@ def objective(trial, search_space):
         epochs=search_space.epochs,
         train_path=os.path.join(dir_path, "train.npy"),
         val_path=os.path.join(dir_path, "valid.npy"),
+        dropout=dropout,
     )
 
     trainer = QuantumTraining(config)
@@ -133,6 +138,6 @@ def objective(trial, search_space):
         if trial.should_prune():
             trainer.finish_training(intermediate_value, trial)
             raise optuna.TrialPruned()
-
     trainer.finish_training(intermediate_value, trial)
-    return trainer.validate(trainer.config.epochs - 1)
+
+    return trainer.validate()

@@ -6,6 +6,7 @@ from pydantic import BaseModel
 class TrainingConfig(BaseModel):
     target_dim_digital: int
     strongly_entangling_layers: int
+    dropout: float
     batch_size: int
     learning_rate: float
     epochs: int
@@ -24,6 +25,7 @@ class PreprocessingConfig(BaseModel):
     embedding_model_type: str = "sentence_transformer"
     embedding_model_name: str = "paraphrase-MiniLM-L6-v2"
     dimensionality_reduction_model: str = "PCA"
+    neg_per_pos_sample: int
     kg: str
     kg_folder: str
     data_folder: str
@@ -35,15 +37,19 @@ class SearchSpace(BaseModel):
     target_dim_digital_high: int
     strongly_entangling_layers_low: int
     strongly_entangling_layers_high: int
+    dropout_low: float
+    dropout_high: float
     batch_size_low: int
     batch_size_high: int
     learning_rate_low: float
     learning_rate_high: float
     epochs: int
+    neg_per_pos_sample: int
     embedding_model_type: str
     embedding_model_name: str
     dimensionality_reduction_model: str
     kg: str
     data_folder: str
     kg_folder: str
+    neg_per_pos_sample: int
     sample_size: Optional[int] = None

@@ -10,6 +10,7 @@ from pennylane import (  # Depending on which you use the plot looks different
     MottonenStatePreparation,
 )
 from pennylane.measurements import ProbabilityMP
+from sympy import bernoulli
 
 
 def calc_prob_spo(probs):
@@ -39,7 +40,6 @@ dev = qml.device("default.qubit", wires=[*range(0, 7 + 1)])
 def circuit(inputs, weights, max_wire) -> ProbabilityMP:
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
-
     # TODO check if I have to switch to false, true according to paper. What would the difference be???
     subject_predicate = jnp.add(inputs[0], inputs[1])
     control(strongly_entangling_block, subject_predicate, weights[0], max_wire)
@@ -54,8 +54,14 @@ def circuit(inputs, weights, max_wire) -> ProbabilityMP:
     qml.Hadamard(wires=ancilla_qubit)
     return qml.probs(wires=[0])
 
+def _dropout(weights, rate=0.1):
+    bernoulli_mean = 1 - rate
+    mask = jax.random.bernoulli(jax.random.PRNGKey(0), p=bernoulli_mean, shape=weights[0].shape)
+    return weights[0] * mask, weights[1] * mask
 
-def forward(features, weights, max_wire):
+def forward(features, weights, max_wire, mode="eval", dropout=None):
+    if mode == "train" and dropout is not None:
+        weights = _dropout(weights, 0.1)
     expanded_circuit = vmap(circuit, in_axes=(1, None, None))
     probs = expanded_circuit(features, weights, max_wire)
     prob_spo = calc_prob_spo(probs)

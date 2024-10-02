@@ -69,7 +69,7 @@ class FB15kNLDCreation:
         """Removes slashes from relation names in the dataset."""
         cleaned_relation = []
         for idx, row in self.data.iterrows():
-            cleaned_relation.append(row["relation"].replace("/", " "))
+            cleaned_relation.append(row["relation"].replace("/", " ").split()[-1])
         return cleaned_relation
 
     def create_nld_version(self) -> pd.DataFrame:
