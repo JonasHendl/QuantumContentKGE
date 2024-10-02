@@ -74,10 +74,9 @@ class QuantumTraining:
 
     def finish_training(self, validation_loss, trial):
         weights = self.model.get_weights()
-        np.save("weights.npy", weights)  # TODO: add trial name
-
         if validation_loss < 0.90:
             self.report_rank_based_metrics(trial)
+            np.save("weights.npy", weights)
         print("Finished Training")
 
     def init_dataloader(self, path):
