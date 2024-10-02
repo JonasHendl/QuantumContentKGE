@@ -1,8 +1,7 @@
-  target_dim_digital: 16
-  strongly_entangling_layers: 2
-  batch_size: 32
-  learning_rate: 0.1
-  epochs: 100
+  target_dim_digital: 64
+  strongly_entangling_layers: 6
+  batch_size: 64
+  learning_rate: 0.001
+  epochs: 5000
   train_path: "..\\data\\custom\\train.npy"
   val_path: "..\\data\\custom\\valid.npy"
-  validation_interval: 5

@@ -1,4 +1,5 @@
-from typing import List, Any
+from typing import Any, List
+
 import numpy as np
 import pandas as pd
 
