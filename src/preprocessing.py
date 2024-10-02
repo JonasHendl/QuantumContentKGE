@@ -80,14 +80,16 @@ def preprocess_pipeline(config) -> None:
     for key in nld_data.keys():
         data = nld_data[key]
         data = np.array(data)
-        data, labels = create_negative_samples(data)
+        data, labels = create_negative_samples(data, config.neg_per_pos_sample)
         data = pd.DataFrame(data).map(lambda x: lookup_table.get(x))  #applymap
         data["label"] = labels
         save(data, key, config)
 
-def create_negative_samples(positive_samples) -> np.ndarray:
+def create_negative_samples(positive_samples, neg_per_pos_samples=2) -> np.ndarray:
     negative_sampler = CustomNegativeSampling(positive_samples, BernoulliNegativeSampler)
-    negative_samples = negative_sampler.sample(positive_samples)
+    negative_samples = negative_sampler.sample(positive_samples, neg_per_pos_samples)
+    if negative_samples.ndim == 3:
+        negative_samples = negative_samples.reshape(-1, negative_samples.shape[-1])
 
     pos_labels = get_class_label(positive_samples, False)
     neg_labels = get_class_label(negative_samples, True)
@@ -174,5 +176,6 @@ def create_datasets(search_space):
             kg_folder=search_space.kg_folder,
             data_folder=search_space.data_folder,
             sample_size=search_space.sample_size,
+            neg_per_pos_sample=search_space.neg_per_pos_sample,
         )
         preprocess_pipeline(prepro_config)

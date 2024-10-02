@@ -1,5 +1,5 @@
 target_dim_digital_low: 4
-target_dim_digital_high: 5
+target_dim_digital_high: 6
 strongly_entangling_layers_low: 1
 strongly_entangling_layers_high: 10
 batch_size_low: 7
@@ -13,4 +13,5 @@ dimensionality_reduction_model: PCA
 kg: fb15k237
 data_folder: "..\\data\\custom\\"
 kg_folder: "..\\data\\datasets_knowledge_embedding\\FB15K-237"
-sample_size: 128
+sample_size: 256
+neg_per_pos_sample: 5

@@ -34,7 +34,7 @@ class QuantumTraining:
         predictions = forward(features, weights, self.model.max_wire)
         return self.cost_fn(predictions, labels)
 
-    def validate(self, epoch, trial):
+    def validate(self):
         """loop over validation data to calculate loss"""
         loss = []
         for i, data in enumerate(self.val_loader, 0):
@@ -44,7 +44,6 @@ class QuantumTraining:
             loss.append(self.cost_fn(predictions, labels))
         average_loss = np.mean(loss)
         print(f"Validation loss: {average_loss}")
-        trial.report(average_loss, epoch)
         return average_loss
 
     def train_epoch(self, epoch, trail):
@@ -61,22 +60,24 @@ class QuantumTraining:
             self.model.set_weights(weights)
             epoch_loss.append(loss)
         print(f"Epoch {epoch} loss: {np.mean(epoch_loss)}")
-        trail.report(np.mean(epoch_loss), epoch)
+
+    def report_rank_based_metrics(self, trial):
+        metrics = rank_eval_pipeline(
+            self.model, self.config.val_path, [self.config.train_path]
+        )
+        logging.info(f"Metrics: {metrics}")
+        trial.set_user_attr("MR", metrics["MR"])
+        trial.set_user_attr("MRR", metrics["MRR"])
+        trial.set_user_attr("Hits@1", metrics["Hits@1"])
+        trial.set_user_attr("Hits@3", metrics["Hits@3"])
+        trial.set_user_attr("Hits@10", metrics["Hits@10"])
 
     def finish_training(self, validation_loss, trial):
         weights = self.model.get_weights()
         np.save("weights.npy", weights)  # TODO: add trial name
 
-        if validation_loss < 0.92:
-            metrics = rank_eval_pipeline(
-                self.model, self.config.train_path, [self.config.val_path]
-            )
-            logging.info(f"Metrics: {metrics}")
-            trial.report(metrics["MR"], 0)
-            trial.report(metrics["MRR"], 0)
-            trial.report(metrics["Hits@1"], 0)
-            trial.report(metrics["Hits@3"], 0)
-            trial.report(metrics["Hits@10"], 0)
+        if validation_loss < 0.90:
+            self.report_rank_based_metrics(trial)
         print("Finished Training")
 
     def init_dataloader(self, path):
@@ -118,10 +119,15 @@ def objective(trial, search_space):
     )
 
     trainer = QuantumTraining(config)
+    best_intermediate_value = 2
     for epoch in range(trainer.config.epochs):
         trainer.train_epoch(epoch, trial)
-        intermediate_value = trainer.validate(epoch, trial)
-        trial.report(intermediate_value, epoch)
+        intermediate_value = trainer.validate()
+        if intermediate_value < best_intermediate_value:
+            best_intermediate_value = intermediate_value
+            trial.set_user_attr("best_intermediate_value", (best_intermediate_value, epoch))
+            if best_intermediate_value < 0.90:
+                trainer.report_rank_based_metrics(trial)
 
         if trial.should_prune():
             trainer.finish_training(intermediate_value, trial)

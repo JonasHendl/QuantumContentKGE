@@ -10,7 +10,6 @@ from src.dataclasses import SearchSpace
 from src.preprocessing import create_datasets
 from src.quantum_training import objective
 
-
 def load_search_space(config_file):
     with open(config_file, "r") as f:
         return SearchSpace(**yaml.safe_load(f))
