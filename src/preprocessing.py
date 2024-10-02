@@ -17,52 +17,6 @@ from src.negative_sampling import CustomNegativeSampling
 
 logging.basicConfig(level=logging.INFO)
 
-# alternative
-
-# everything
-# load
-# transform to nld
-# save train.txt validation.txt test.txt
-
-
-# load train
-# embed unique entities and relations
-# fit dimension reduction  model
-# embed validation and test set entities and relations
-# reduce dimensionality of all unique entities and relations
-
-# generate negative samples
-# lookup ids -> reduced embeddings
-# save train.npy validation.npy test.npy
-
-
-def create_negative_samples(data, config) -> np.ndarray:
-    negative_sampler = CustomNegativeSampling(data, BernoulliNegativeSampler)
-    negative_samples = negative_sampler.sample()
-
-    true_kg = execute_equivalent_preprocessing_steps(data, config.kg_folder, config)
-    false_kg = execute_equivalent_preprocessing_steps(
-        negative_samples, config.kg_folder, config
-    )
-
-    # ndarray with head, tail, label; label=1 for true, -1 for corrupted
-    true_kg_array = concatenate_data(
-        true_kg.head, true_kg.relation, true_kg.tail, False
-    )
-    false_kg_array = concatenate_data(
-        false_kg.head, false_kg.relation, false_kg.tail, True
-    )
-
-    return np.concatenate([true_kg_array, false_kg_array])
-
-
-def execute_equivalent_preprocessing_steps(
-    df: pd.DataFrame, fb_dir: str, config
-) -> KnowledgeGraph:
-    embedder = Embedder(df, config)
-    return embedder.embed_kg()
-
-
 def save(data, file, config, optional_specifier=""):
     save_folder = create_dir_path(config, config.target_dim_digital)
     if not os.path.exists(save_folder):
@@ -74,12 +28,10 @@ def save(data, file, config, optional_specifier=""):
     np.save(save_name, data)
 
 
-def concatenate_data(head, relation, tail, is_corrupted):
+def get_class_label(data, is_corrupted):
     sign = -1 if is_corrupted else 1
-    return np.concatenate(
-        [head, relation, tail, sign * np.ones((len(head), 1))],
-        axis=1,
-    )
+    return sign * np.ones((data.shape[0], 1))
+
 
 
 def create_nld_version(
@@ -93,7 +45,7 @@ def create_nld_version(
 
 
 def create_nld_data(config) -> dict[str, pd.DataFrame]:
-    data = {}
+    datasets = {}
     for file in os.listdir(config.kg_folder):
         if file.endswith(".txt"):
             logging.info(f"Preprocessing {file}...")
@@ -103,8 +55,8 @@ def create_nld_data(config) -> dict[str, pd.DataFrame]:
             if config.sample_size is not None and config.sample_size < data.shape[0]:
                 data = data.sample(n=config.sample_size, random_state=42)
             nld_df = create_nld_version(data, config, config.kg_folder)
-            data[file.rsplit(".", 1)[0]] = nld_df
-    return data
+            datasets[file.rsplit(".", 1)[0]] = nld_df
+    return datasets
 
 
 def preprocess_pipeline(config) -> None:
@@ -115,26 +67,36 @@ def preprocess_pipeline(config) -> None:
     unique_train_embeddings = embedder.embed(unique_train_nlds)
     fitted_dim_reducer = embedder.fit_dim_reducer(unique_train_embeddings)
 
-    unique_validation_nlds = pd.unique(nld_data["validation"].values.ravel())
+    unique_validation_nlds = pd.unique(nld_data["valid"].values.ravel())
     unique_test_nlds = pd.unique(nld_data["test"].values.ravel())
 
     unique_nlds = pd.unique(
-        pd.concat([unique_train_nlds, unique_validation_nlds, unique_test_nlds])
+        np.concatenate([unique_train_nlds, unique_validation_nlds, unique_test_nlds])
     )
     embedded_nlds = embedder.embed(unique_nlds)
     reduced_embeddings = fitted_dim_reducer.transform(embedded_nlds)
     lookup_table = {id: reduced_embeddings[idx] for idx, id in enumerate(unique_nlds)}
 
-    # apply lookup table to all data
     for key in nld_data.keys():
         data = nld_data[key]
-        data = data.applymap(lambda x: lookup_table.get(x))
-        data = create_negative_samples(data, config)
+        data = np.array(data)
+        data, labels = create_negative_samples(data)
+        data = pd.DataFrame(data).map(lambda x: lookup_table.get(x))  #applymap
+        data["label"] = labels
         save(data, key, config)
 
+def create_negative_samples(positive_samples) -> np.ndarray:
+    negative_sampler = CustomNegativeSampling(positive_samples, BernoulliNegativeSampler)
+    negative_samples = negative_sampler.sample(positive_samples)
+
+    pos_labels = get_class_label(positive_samples, False)
+    neg_labels = get_class_label(negative_samples, True)
+    labels = np.vstack((pos_labels, neg_labels))
+    return np.concatenate([positive_samples, negative_samples]), labels
 
 class Embedder:
-    """Embeds the nld features of the entities and relations in the dataset using a pre-trained sentence transformer model."""
+    """Embeds the nld features of the entities and relations in the dataset
+     using a pre-trained sentence transformer model."""
 
     def __init__(self, embedding_config: PreprocessingConfig):
         self.embedded_data = {}
@@ -158,7 +120,9 @@ class Embedder:
             raise ValueError(
                 "Only PCA is supported for dimensionality reduction at the moment."
             )
-        return model(n_components=self.embedding_config.target_dim_digital)
+        return model(n_components=self.embedding_config.target_dim_digital).fit(
+            embeddings
+        )
 
     def embed_kg(self) -> KnowledgeGraph:
         for key in self.data.keys():
@@ -212,38 +176,3 @@ def create_datasets(search_space):
             sample_size=search_space.sample_size,
         )
         preprocess_pipeline(prepro_config)
-
-
-def entity_lookup(data, entity_lookup_table) -> tuple[entities, entities, entities]:
-    """
-    Look up and retrieve embeddings for entity NLD values in the dataset.
-
-    Parameters
-    ----------
-    data : pandas.DataFrame
-        The DataFrame containing the entity IDs under the columns 'head_id' and 'tail_id'.
-    entity_lookup_table : dict
-        A dictionary mapping entity IDs to their respective NLD values.
-
-    Returns
-    -------
-    tuple of lists
-        A tuple containing two lists: one for the NLD values of the head entities and one for the tail entities.
-
-    """
-    head_nld = []
-    relation_nld = []
-    tail_nld = []
-
-    # Use .loc for potentially faster access if indexes are unique and sorted
-    for idx, row in data.iterrows():
-        head_id = row["head"]
-        relation_id = row["relation"]
-        tail_id = row["tail"]
-
-        # Try to append the value or None if the key is not found
-        head_nld.append(entity_lookup_table.get(head_id))
-        relation_nld.append(entity_lookup_table.get(relation_id))
-        tail_nld.append(entity_lookup_table.get(tail_id))
-
-    return head_nld, relation_nld, tail_nld

@@ -6,7 +6,6 @@ import jax.numpy as jnp
 import numpy as np
 import optax
 import optuna
-from torch.utils.tensorboard import SummaryWriter
 
 from src.data_loaders import CustomTripleDataset, NumpyLoader
 from src.dataclasses import TrainingConfig
@@ -27,18 +26,6 @@ class QuantumTraining:
         self.config = config
         self.train_loader = self.init_dataloader(self.config.train_path)
         self.val_loader = self.init_dataloader(self.config.val_path)
-        self.writer = SummaryWriter()
-
-        self.writer.add_hparams(
-            {
-                "target_dim_digital": config.target_dim_digital,
-                "batch_size": config.batch_size,
-                "learning_rate": config.learning_rate,
-                "epochs": config.epochs,
-                "strongly_entangling_layers": config.strongly_entangling_layers,
-            },
-            {},
-        )
 
     def cost_fn(self, prediction, ground_truth):
         return jnp.mean((prediction - ground_truth) ** (2 * self.kappa))
@@ -47,7 +34,7 @@ class QuantumTraining:
         predictions = forward(features, weights, self.model.max_wire)
         return self.cost_fn(predictions, labels)
 
-    def validate(self, epoch):
+    def validate(self, epoch, trial):
         """loop over validation data to calculate loss"""
         loss = []
         for i, data in enumerate(self.val_loader, 0):
@@ -57,10 +44,10 @@ class QuantumTraining:
             loss.append(self.cost_fn(predictions, labels))
         average_loss = np.mean(loss)
         print(f"Validation loss: {average_loss}")
-        self.writer.add_scalar("Loss/val", average_loss, epoch)
+        trial.report(average_loss, epoch)
         return average_loss
 
-    def train_epoch(self, epoch):
+    def train_epoch(self, epoch, trail):
         epoch_loss = []
         for i, data in enumerate(self.train_loader, 0):
             features, labels = data
@@ -74,35 +61,27 @@ class QuantumTraining:
             self.model.set_weights(weights)
             epoch_loss.append(loss)
         print(f"Epoch {epoch} loss: {np.mean(epoch_loss)}")
-        self.writer.add_scalar("EpochLoss/train", np.mean(epoch_loss), epoch)
+        trail.report(np.mean(epoch_loss), epoch)
 
-    def finish_training(self, validation_loss=2):
+    def finish_training(self, validation_loss, trial):
         weights = self.model.get_weights()
         np.save("weights.npy", weights)  # TODO: add trial name
 
-        if validation_loss < 0.95:
+        if validation_loss < 0.92:
             metrics = rank_eval_pipeline(
                 self.model, self.config.train_path, [self.config.val_path]
             )
             logging.info(f"Metrics: {metrics}")
-            self.writer.add_scalar("Metrics/MeanRank", metrics["mean_rank"], 0)
-            self.writer.add_scalar(
-                "Metrics/MeanReciprocalRank", metrics["mean_reciprocal_rank"], 0
-            )
-            self.writer.add_scalar("Metrics/HitsAt1", metrics["hits_at_1"], 0)
-            self.writer.add_scalar("Metrics/HitsAt3", metrics["hits_at_3"], 0)
-            self.writer.add_scalar("Metrics/HitsAt10", metrics["hits_at_10"], 0)
-        self.writer.close()
+            trial.report(metrics["MR"], 0)
+            trial.report(metrics["MRR"], 0)
+            trial.report(metrics["Hits@1"], 0)
+            trial.report(metrics["Hits@3"], 0)
+            trial.report(metrics["Hits@10"], 0)
         print("Finished Training")
 
     def init_dataloader(self, path):
         data = CustomTripleDataset(data_path=path)
         return NumpyLoader(data, self.config.batch_size, shuffle=True)
-
-    def training_loop(self):
-        for epoch in range(self.config.epochs):
-            self.train_epoch(epoch)
-        self.finish_training()
 
 
 def objective(trial, search_space):
@@ -139,15 +118,14 @@ def objective(trial, search_space):
     )
 
     trainer = QuantumTraining(config)
-
     for epoch in range(trainer.config.epochs):
-        trainer.train_epoch(epoch)
-        intermediate_value = trainer.validate(epoch)
+        trainer.train_epoch(epoch, trial)
+        intermediate_value = trainer.validate(epoch, trial)
         trial.report(intermediate_value, epoch)
 
         if trial.should_prune():
-            trainer.finish_training(intermediate_value)
+            trainer.finish_training(intermediate_value, trial)
             raise optuna.TrialPruned()
 
-    trainer.finish_training(intermediate_value)
+    trainer.finish_training(intermediate_value, trial)
     return trainer.validate(trainer.config.epochs - 1)

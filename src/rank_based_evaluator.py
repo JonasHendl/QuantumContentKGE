@@ -52,7 +52,7 @@ def init_dataloader(dataset, batch_size):
     return NumpyLoader(dataset, batch_size=batch_size)
 
 
-def create_evaluation_triples(triple, all_entities, mode=["head", "tail"]):
+def create_evaluation_triples(triple, all_entities, mode=("head", "tail")):
     # For h, r, e  or e, r, t create a triple
     evaluation_triples = []
     head, relation, tail = triple
@@ -86,7 +86,7 @@ def get_unique_entities_and_triples(paths, embedding_length) -> Tuple[np.ndarray
     return all_entities, all_known_triples
 
 
-def rank_eval_pipeline(model, eval_path: str, paths: List[str], mode="head"):
+def rank_eval_pipeline(model, eval_path: str, paths: List[str]):
     logging.info("Executing ranked based evaluation pipeline. Caution: This is slow.")
     adjust_for_1_indexing = 1
     eval_dataset = init_dataset(eval_path)
@@ -107,7 +107,7 @@ def rank_eval_pipeline(model, eval_path: str, paths: List[str], mode="head"):
 
         score = model.predict(np.expand_dims(true_triple_to_eval, axis=1))[0]
         evaluation_triples = create_evaluation_triples(
-            true_triple_to_eval, all_unique_entities, mode
+            true_triple_to_eval, all_unique_entities
         )
         evaluation_triples_percentage = 1
         evaluation_triples = evaluation_triples[

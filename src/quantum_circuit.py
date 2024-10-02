@@ -72,8 +72,8 @@ class QuantumSimulation:
         shape = qml.StronglyEntanglingLayers.shape(
             n_layers=n_layers, n_wires=self.max_wire
         )
-        self.head_weights = jax.random.uniform(jax.random.PRNGKey(0), shape)
-        self.tail_weights = jax.random.uniform(jax.random.PRNGKey(1), shape)
+        self.head_weights = jax.random.normal(jax.random.PRNGKey(0), shape)
+        self.tail_weights = jax.random.normal(jax.random.PRNGKey(1), shape)
 
     def predict(self, inputs):
         return forward(inputs, self.get_weights(), self.max_wire)

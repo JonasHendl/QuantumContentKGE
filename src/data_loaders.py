@@ -45,10 +45,10 @@ class NumpyLoader(data.DataLoader):
 
 class CustomTripleDataset:
     def __init__(self, data_path: str) -> None:
-        data = np.load(data_path)
-        self.data = np.array(data, dtype=jnp.float32)
-        self.embedding_length = (self.data.shape[1] - 1) // 3
-        logging.info(f"embedding length: {self.embedding_length}")
+        self.data = np.load(data_path, allow_pickle=True)
+        self.embedding_length = len(self.data[0][1])
+        #self.data = np.array(data, dtype=jnp.float32)
+        #logging.info(f"embedding length: {self.embedding_length}")
 
     def __len__(self) -> int:
         return self.data.shape[0]
@@ -60,15 +60,15 @@ class CustomTripleDataset:
             relation,
             tail,
         ) = (  # this should already by a tensor of shape (3, embedding_length) TODO: check
-            self.data[idx, 0 : self.embedding_length],
-            self.data[idx, self.embedding_length : self.embedding_length * 2],
-            self.data[idx, self.embedding_length * 2 : self.embedding_length * 3],
+            self.data[idx, 0],
+            self.data[idx, 1],
+            self.data[idx, 2],
         )
         return (head, relation, tail), self.data[idx, -1]
 
     def get_all_entities(self) -> np.ndarray:
-        heads = self.data[:, 0 : self.embedding_length]
-        tails = self.data[:, self.embedding_length * 2 : self.embedding_length * 3]
+        heads = np.vstack(self.data[:, 0])
+        tails = np.vstack(self.data[:, 2])
         all_entities = np.vstack((heads, tails))
         return np.unique(all_entities, axis=0)
 
@@ -78,13 +78,13 @@ class CustomTripleDataset:
         known_triples = set()
         for i, _ in enumerate(self.data):
             head, relation, tail = (
-                self.data[i, 0 : self.embedding_length],
-                self.data[i, self.embedding_length : self.embedding_length * 2],
-                self.data[i, self.embedding_length * 2 : self.embedding_length * 3],
+                self.data[i, 0],
+                self.data[i, 1],
+                self.data[i, 2],
             )
             # Check if self.data[i, -1] is +1 for true triples
             if self.data[i, -1] == 1:
                 known_triples.add(
                     (tuple(head), tuple(relation), tuple(tail))
-                )  # why would I need to convert to tuple? TODO
+                )
         return known_triples
