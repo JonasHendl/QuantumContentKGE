@@ -32,7 +32,7 @@ class QuantumTraining:
         return jnp.mean((prediction - ground_truth) ** (2 * self.kappa))
 
     def loss_fn(self, weights, features, labels):
-        predictions = forward(features, weights, self.model.max_wire, mode="train", dropout=self.config.dropout)
+        predictions = forward(features, weights, self.model.max_wire, dropout=self.config.dropout)
         return self.cost_fn(predictions, labels)
 
     def validate(self):
@@ -41,7 +41,7 @@ class QuantumTraining:
         for i, data in enumerate(self.val_loader, 0):
             inputs, labels = data
             inputs = jnp.array(inputs)
-            predictions = forward(inputs, self.model.get_weights(), self.model.max_wire, mode="eval")
+            predictions = forward(inputs, self.model.get_weights(), self.model.max_wire, dropout=0.0)
             loss.append(self.cost_fn(predictions, labels))
         average_loss = np.mean(loss)
         print(f"Validation loss: {average_loss}")

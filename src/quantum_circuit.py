@@ -10,7 +10,7 @@ from pennylane import (  # Depending on which you use the plot looks different
     MottonenStatePreparation,
 )
 from pennylane.measurements import ProbabilityMP
-from sympy import bernoulli
+
 
 
 def calc_prob_spo(probs):
@@ -29,7 +29,7 @@ def control(block, features, weights, max_wire, condition=True, ancilla_qubit=[0
         partial(block, features, weights, max_wire),
         control=ancilla_qubit,
         control_values=condition,
-    )()
+    )
 
 
 dev = qml.device("default.qubit", wires=[*range(0, 7 + 1)])
@@ -37,7 +37,8 @@ dev = qml.device("default.qubit", wires=[*range(0, 7 + 1)])
 
 @partial(jax.jit, static_argnames=["max_wire"])
 @qml.qnode(dev, interface="jax-jit")
-def circuit(inputs, weights, max_wire) -> ProbabilityMP:
+def circuit(inputs, weights, max_wire, dropout=0.0 ) -> ProbabilityMP:
+    weights = _dropout(weights, rate=dropout)
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
     # TODO check if I have to switch to false, true according to paper. What would the difference be???
@@ -59,11 +60,9 @@ def _dropout(weights, rate=0.1):
     mask = jax.random.bernoulli(jax.random.PRNGKey(0), p=bernoulli_mean, shape=weights[0].shape)
     return weights[0] * mask, weights[1] * mask
 
-def forward(features, weights, max_wire, mode="eval", dropout=None):
-    if mode == "train" and dropout is not None:
-        weights = _dropout(weights, 0.1)
-    expanded_circuit = vmap(circuit, in_axes=(1, None, None))
-    probs = expanded_circuit(features, weights, max_wire)
+def forward(features, weights, max_wire, dropout):
+    expanded_circuit = vmap(circuit, in_axes=(1, None, None, None))
+    probs = expanded_circuit(features, weights, max_wire, dropout)
     prob_spo = calc_prob_spo(probs)
     return prob_spo
 
