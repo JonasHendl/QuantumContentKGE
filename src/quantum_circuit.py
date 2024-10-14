@@ -29,7 +29,7 @@ def control(block, features, weights, max_wire, condition=True, ancilla_qubit=[0
         partial(block, features, weights, max_wire),
         control=ancilla_qubit,
         control_values=condition,
-    )
+    )()
 
 
 dev = qml.device("default.qubit", wires=[*range(0, 7 + 1)])
@@ -37,8 +37,8 @@ dev = qml.device("default.qubit", wires=[*range(0, 7 + 1)])
 
 @partial(jax.jit, static_argnames=["max_wire"])
 @qml.qnode(dev, interface="jax-jit")
-def circuit(inputs, weights, max_wire, dropout=0.0 ) -> ProbabilityMP:
-    weights = _dropout(weights, rate=dropout)
+def additive_circuit(inputs, weights, max_wire, dropout=0.0 ) -> ProbabilityMP:
+    #weights = _dropout(weights, rate=dropout)
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
     # TODO check if I have to switch to false, true according to paper. What would the difference be???
@@ -51,7 +51,25 @@ def circuit(inputs, weights, max_wire, dropout=0.0 ) -> ProbabilityMP:
         condition=False,
         max_wire=max_wire,
     )
+    qml.Hadamard(wires=ancilla_qubit)
+    return qml.probs(wires=[0])
 
+@partial(jax.jit, static_argnames=["max_wire"])
+@qml.qnode(dev, interface="jax-jit")
+def parallel_circuit(inputs, weights, max_wire, dropout=0.0 ) -> ProbabilityMP:
+    weights = _dropout(weights, rate=dropout)
+    ancilla_qubit = [0]
+    qml.Hadamard(wires=ancilla_qubit)
+    subject_predicate = jnp.concat((inputs[1], inputs[0]))
+    object_predicate = jnp.concat((inputs[1], inputs[2]))
+    control(strongly_entangling_block, subject_predicate, weights[0], max_wire)
+    control(
+        strongly_entangling_block,
+        object_predicate,
+        weights[-1],
+        condition=False,
+        max_wire=max_wire,
+    )
     qml.Hadamard(wires=ancilla_qubit)
     return qml.probs(wires=[0])
 
@@ -61,7 +79,7 @@ def _dropout(weights, rate=0.1):
     return weights[0] * mask, weights[1] * mask
 
 def forward(features, weights, max_wire, dropout):
-    expanded_circuit = vmap(circuit, in_axes=(1, None, None, None))
+    expanded_circuit = vmap(parallel_circuit, in_axes=(1, None, None, None))
     probs = expanded_circuit(features, weights, max_wire, dropout)
     prob_spo = calc_prob_spo(probs)
     return prob_spo
@@ -69,7 +87,12 @@ def forward(features, weights, max_wire, dropout):
 
 class QuantumSimulation:
     def __init__(self, target_dim_digital: int, n_layers: int = 6) -> None:
+        parallel_circuit = True
+        if parallel_circuit:
+            target_dim_digital *= 2
         self.max_wire = int(jnp.round(jnp.log2(target_dim_digital)).astype(jnp.int32))
+
+
         logging.info(
             f"number of qubits w/o ancilla: {self.max_wire}, Target dim: {target_dim_digital}"
         )
@@ -81,7 +104,7 @@ class QuantumSimulation:
         self.tail_weights = jax.random.normal(jax.random.PRNGKey(1), shape)
 
     def predict(self, inputs):
-        return forward(inputs, self.get_weights(), self.max_wire)
+        return forward(inputs, self.get_weights(), self.max_wire, dropout=0.0)
 
     def get_weights(self):
         return self.head_weights, self.tail_weights

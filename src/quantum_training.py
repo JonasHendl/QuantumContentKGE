@@ -127,7 +127,7 @@ def objective(trial, search_space):
     for epoch in range(trainer.config.epochs):
         trainer.train_epoch(epoch, trial)
         intermediate_value = trainer.validate()
-        if intermediate_value < best_intermediate_value:
+        if intermediate_value < min(best_intermediate_value, 0.4):
             best_intermediate_value = intermediate_value
             trial.set_user_attr(
                 "best_intermediate_value", (best_intermediate_value, epoch)

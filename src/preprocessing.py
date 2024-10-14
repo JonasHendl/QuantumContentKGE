@@ -174,7 +174,7 @@ def create_datasets(search_space):
         prepro_config = PreprocessingConfig(
             target_dim_digital=2**dimension,
             embedding_model_type="sentence_transformer",
-            embedding_model_name="paraphrase-MiniLM-L6-v2",
+            embedding_model_name="all-mpnet-base-v2", #" "all-mpnet-base-v2"	dim: 768 paraphrase-MiniLM-L6-v2" dim: 384 for 5 times the speed but little less performance,
             dimensionality_reduction_model="PCA",
             kg=search_space.kg,
             kg_folder=search_space.kg_folder,
