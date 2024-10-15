@@ -6,34 +6,53 @@ import jax.numpy as jnp
 import numpy as np
 import optax
 import optuna
-from torch.nn.functional import dropout
 
 from src.data_loaders import CustomTripleDataset, NumpyLoader
 from src.dataclasses import TrainingConfig
 from src.preprocessing import create_dir_path
-from src.quantum_circuit import QuantumSimulation, forward
+from src.quantum_circuit import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
 
 
+def mean_squared_error(prediction, ground_truth):
+    return jnp.mean((prediction - ground_truth) ** (2* 1))
+
+def scale_for_bce_loss(prediction):
+    return (prediction + 1) / 2
+
+def binary_cross_entropy_loss(prediction, targets):
+    prediction = scale_for_bce_loss(prediction)
+    targets = scale_for_bce_loss(targets)
+    bce = targets * -jnp.log(prediction) + (1 - targets) * -jnp.log(1 - prediction)
+    return jnp.mean(bce)
+
+loss_fns = {
+    "mean_squared_error": mean_squared_error,
+    "binary_cross_entropy_loss": binary_cross_entropy_loss,
+}
+
 class QuantumTraining:
 
-    def __init__(self, config):
+    def __init__(self, config: TrainingConfig):
+
+        target_dim_digital = config.target_dim_digital
+        if config.model == "stacking_quantum":
+            target_dim_digital = config.target_dim_digital * 2
         self.model = QuantumSimulation(
-            config.target_dim_digital, config.strongly_entangling_layers
+            config.model, target_dim_digital, config.strongly_entangling_layers
         )
+
         self.optimizer = optax.adam(config.learning_rate)
-        self.opt_state = self.optimizer.init(self.model.get_weights())
-        self.kappa = 1
+        self.opt_state = self.optimizer.init(self.model.weights)
+        self.cost_fn = loss_fns[config.loss_fn]
         self.config = config
         self.train_loader = self.init_dataloader(self.config.train_path)
         self.val_loader = self.init_dataloader(self.config.val_path)
 
-    def cost_fn(self, prediction, ground_truth):
-        return jnp.mean((prediction - ground_truth) ** (2 * self.kappa))
-
-    def loss_fn(self, weights, features, labels):
-        predictions = forward(features, weights, self.model.max_wire, dropout=self.config.dropout)
-        return self.cost_fn(predictions, labels)
+    def loss_fn(self, weights, inputs, labels):
+        predictions = self.model.forward(inputs, weights, self.config.dropout)
+        cost = self.cost_fn(predictions, labels)
+        return cost
 
     def validate(self):
         """loop over validation data to calculate loss"""
@@ -41,7 +60,7 @@ class QuantumTraining:
         for i, data in enumerate(self.val_loader, 0):
             inputs, labels = data
             inputs = jnp.array(inputs)
-            predictions = forward(inputs, self.model.get_weights(), self.model.max_wire, dropout=0.0)
+            predictions = self.model.forward(inputs, self.model.weights, dropout=0.0)
             loss.append(self.cost_fn(predictions, labels))
         average_loss = np.mean(loss)
         print(f"Validation loss: {average_loss}")
@@ -50,15 +69,15 @@ class QuantumTraining:
     def train_epoch(self, epoch, trail):
         epoch_loss = []
         for i, data in enumerate(self.train_loader, 0):
-            features, labels = data
-            features = jnp.array(features)
-            weights = self.model.get_weights()
-            loss, grads = jax.value_and_grad(self.loss_fn)(weights, features, labels)
-            updates, self.opt_state = self.optimizer.update(
-                grads, self.opt_state, weights
-            )
-            weights = optax.apply_updates(weights, updates)
-            self.model.set_weights(weights)
+            inputs, labels = data
+            inputs = jnp.array(inputs)
+            weights = self.model.weights
+            loss, grads = jax.value_and_grad(self.loss_fn)(weights, inputs, labels)
+
+            updates, self.opt_state = self.optimizer.update(grads, self.opt_state, weights)
+
+            self.model.weights = optax.apply_updates(weights, updates)
+
             epoch_loss.append(loss)
         print(f"Epoch {epoch} loss: {np.mean(epoch_loss)}")
 
@@ -74,7 +93,7 @@ class QuantumTraining:
         trial.set_user_attr("Hits@10", metrics["Hits@10"])
 
     def finish_training(self, validation_loss, trial):
-        weights = self.model.get_weights()
+        weights = self.model.weights
         if validation_loss < 0.90:
             self.report_rank_based_metrics(trial)
             np.save("weights.npy", weights)
@@ -110,6 +129,8 @@ def objective(trial, search_space):
     dropout = trial.suggest_float(
         "dropout", search_space.dropout_low, search_space.dropout_high
     )
+
+    loss_fn = trial.suggest_categorical("loss_fn", search_space.loss_fn)
     dir_path = create_dir_path(search_space, target_dim_digital)
     config = TrainingConfig(
         target_dim_digital=target_dim_digital,
@@ -120,19 +141,22 @@ def objective(trial, search_space):
         train_path=os.path.join(dir_path, "train.npy"),
         val_path=os.path.join(dir_path, "valid.npy"),
         dropout=dropout,
+        loss_fn=loss_fn,
+        model=search_space.model,
     )
 
     trainer = QuantumTraining(config)
     best_intermediate_value = 2
     for epoch in range(trainer.config.epochs):
+        # _ = trainer.validate()
         trainer.train_epoch(epoch, trial)
         intermediate_value = trainer.validate()
-        if intermediate_value < best_intermediate_value:
+        if intermediate_value < min(best_intermediate_value, 0.9):
             best_intermediate_value = intermediate_value
             trial.set_user_attr(
                 "best_intermediate_value", (best_intermediate_value, epoch)
             )
-            if best_intermediate_value < 0.90:
+            if best_intermediate_value < 0.9:
                 trainer.report_rank_based_metrics(trial)
 
         if trial.should_prune():

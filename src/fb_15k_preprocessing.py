@@ -10,7 +10,7 @@ from src.constants import entities, relations
 
 
 def entity_lookup(
-    data, entity_lookup_table, nld_key="label"
+    data, entity_lookup_table, nld_key=("label", "description")
 ) -> Tuple[entities, entities]:
     """
     Look up and retrieve NLD values for entity IDs in the dataset.
@@ -40,14 +40,28 @@ def entity_lookup(
         tail_id = row["tail"]
 
         # Try to append the value or None if the key is not found
-        head_nld.append(entity_lookup_table.get(head_id, {}).get(str(nld_key)))
-        tail_nld.append(entity_lookup_table.get(tail_id, {}).get(str(nld_key)))
+        combined_head_nld = []
+        combined_tail_nld = []
+        for nld_field in nld_key:
+            combined_head_nld.append(
+                entity_lookup_table.get(head_id, {}).get(str(nld_field))
+            )
+            combined_tail_nld.append(
+                entity_lookup_table.get(tail_id, {}).get(str(nld_field))
+            )
 
-        # Track missing IDs only if the value is None
-        if head_nld[-1] is None:
-            missing_ids.append(head_id)
-        if tail_nld[-1] is None:
-            missing_ids.append(tail_id)
+            # Track missing IDs only if the value is None
+            if None in combined_head_nld:
+                missing_ids.append(head_id)
+            if None in combined_tail_nld:
+                missing_ids.append(tail_id)
+
+        # remove None values
+        cleaned_head_nld = [x for x in combined_head_nld if x is not None]
+        cleaned_tail_nld = [x for x in combined_tail_nld if x is not None]
+
+        head_nld.append(" ".join(cleaned_head_nld))
+        tail_nld.append(" ".join(cleaned_tail_nld))
 
     # print("missing ids:", set(missing_ids))
 
@@ -69,7 +83,7 @@ class FB15kNLDCreation:
         """Removes slashes from relation names in the dataset."""
         cleaned_relation = []
         for idx, row in self.data.iterrows():
-            cleaned_relation.append(row["relation"].replace("/", " ").split()[-1])
+            cleaned_relation.append(row["relation"].replace("/", " "))
         return cleaned_relation
 
     def create_nld_version(self) -> pd.DataFrame:
