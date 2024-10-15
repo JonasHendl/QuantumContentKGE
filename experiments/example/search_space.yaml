@@ -1,19 +1,28 @@
 target_dim_digital_low: 4
-target_dim_digital_high: 6
+target_dim_digital_high: 4
 strongly_entangling_layers_low: 1
-strongly_entangling_layers_high: 10
+strongly_entangling_layers_high: 1
 batch_size_low: 7
 batch_size_high: 11
 dropout_low: 0.0
 dropout_high: 0.5
 learning_rate_low: 0.0001
 learning_rate_high: 0.1
-epochs: 500
+epochs: 150
 embedding_model_type: sentence_transformer
 embedding_model_name: paraphrase-MiniLM-L6-v2
 dimensionality_reduction_model: PCA
 kg: fb15k237
 data_folder: "..\\data\\custom\\"
 kg_folder: "..\\data\\datasets_knowledge_embedding\\FB15K-237"
-sample_size: 1500
 neg_per_pos_sample: 1
+loss_fn:
+    - "mean_squared_error"
+#    - "binary_cross_entropy_loss"
+sample_size: 129
+model: "additive_quantum"
+#    - "stacking_baseline"
+#    - "stacking_quantum"
+#    - "additive_baseline"
+#    - "nlm_join_baseline"
+#    - "nlm_join_quantum"

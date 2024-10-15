@@ -12,6 +12,8 @@ class TrainingConfig(BaseModel):
     epochs: int
     train_path: str
     val_path: str
+    loss_fn: str
+    model: str
 
 
 class KnowledgeGraph(BaseModel):
@@ -52,4 +54,6 @@ class SearchSpace(BaseModel):
     data_folder: str
     kg_folder: str
     neg_per_pos_sample: int
+    loss_fn: list
+    model: str
     sample_size: Optional[int] = None
