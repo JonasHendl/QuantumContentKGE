@@ -15,10 +15,12 @@ from src.rank_based_evaluator import rank_eval_pipeline
 
 
 def mean_squared_error(prediction, ground_truth):
-    return jnp.mean((prediction - ground_truth) ** (2* 1))
+    return jnp.mean((prediction - ground_truth) ** (2 * 1))
+
 
 def scale_for_bce_loss(prediction):
     return (prediction + 1) / 2
+
 
 def binary_cross_entropy_loss(prediction, targets):
     prediction = scale_for_bce_loss(prediction)
@@ -26,10 +28,18 @@ def binary_cross_entropy_loss(prediction, targets):
     bce = targets * -jnp.log(prediction) + (1 - targets) * -jnp.log(1 - prediction)
     return jnp.mean(bce)
 
+
 loss_fns = {
     "mean_squared_error": mean_squared_error,
     "binary_cross_entropy_loss": binary_cross_entropy_loss,
 }
+
+def eval_epoch(epoch, max_epoch):
+    if epoch == 0:
+        return False
+    if epoch == max_epoch:
+        return True
+    return epoch % 50 == 0
 
 class QuantumTraining:
 
@@ -38,8 +48,9 @@ class QuantumTraining:
         target_dim_digital = config.target_dim_digital
         if config.model == "stacking_quantum":
             target_dim_digital = config.target_dim_digital * 2
+
         self.model = QuantumSimulation(
-            config.model, target_dim_digital, config.strongly_entangling_layers
+            config, target_dim_digital,
         )
 
         self.optimizer = optax.adam(config.learning_rate)
@@ -74,31 +85,33 @@ class QuantumTraining:
             weights = self.model.weights
             loss, grads = jax.value_and_grad(self.loss_fn)(weights, inputs, labels)
 
-            updates, self.opt_state = self.optimizer.update(grads, self.opt_state, weights)
+            updates, self.opt_state = self.optimizer.update(
+                grads, self.opt_state, weights
+            )
 
             self.model.weights = optax.apply_updates(weights, updates)
 
             epoch_loss.append(loss)
         print(f"Epoch {epoch} loss: {np.mean(epoch_loss)}")
 
-    def report_rank_based_metrics(self, trial):
-        metrics = rank_eval_pipeline(
-            self.model, self.config.val_path, [self.config.train_path]
-        )
+    def report_rank_based_metrics(self, trial, final_eval=False):
+        if final_eval:
+            metrics = rank_eval_pipeline(
+                self.model, self.config.test_path, [self.config.train_path, self.config.val_path]
+            )
+            logging.info(f"Final metrics: {metrics}")
+            return metrics
+        else:
+            metrics = rank_eval_pipeline(
+                self.model, self.config.val_path, [self.config.train_path]
+            )
         logging.info(f"Metrics: {metrics}")
         trial.set_user_attr("MR", metrics["MR"])
         trial.set_user_attr("MRR", metrics["MRR"])
         trial.set_user_attr("Hits@1", metrics["Hits@1"])
         trial.set_user_attr("Hits@3", metrics["Hits@3"])
         trial.set_user_attr("Hits@10", metrics["Hits@10"])
-
-    def finish_training(self, validation_loss, trial):
-        weights = self.model.weights
-        if validation_loss < 0.90:
-            self.report_rank_based_metrics(trial)
-            np.save("weights.npy", weights)
-        print("Finished Training")
-
+        return metrics
     def init_dataloader(self, path):
         data = CustomTripleDataset(data_path=path)
         return NumpyLoader(data, self.config.batch_size, shuffle=True)
@@ -140,28 +153,30 @@ def objective(trial, search_space):
         epochs=search_space.epochs,
         train_path=os.path.join(dir_path, "train.npy"),
         val_path=os.path.join(dir_path, "valid.npy"),
+        test_path=os.path.join(dir_path, "test.npy"),
+        weights_path="best_weights.npy",
         dropout=dropout,
         loss_fn=loss_fn,
         model=search_space.model,
+        init_weights_equally=search_space.init_weights_equally,
+        percentage_subject_predicate=search_space.percentage_subject_predicate,
     )
 
     trainer = QuantumTraining(config)
     best_intermediate_value = 2
     for epoch in range(trainer.config.epochs):
-        # _ = trainer.validate()
         trainer.train_epoch(epoch, trial)
-        intermediate_value = trainer.validate()
-        if intermediate_value < min(best_intermediate_value, 0.9):
-            best_intermediate_value = intermediate_value
-            trial.set_user_attr(
-                "best_intermediate_value", (best_intermediate_value, epoch)
-            )
-            if best_intermediate_value < 0.9:
-                trainer.report_rank_based_metrics(trial)
+        if eval_epoch(epoch, max_epoch=trainer.config.epochs-1):
+            metrics = trainer.report_rank_based_metrics(trial)
+            intermediate_value = metrics["MR"]
+            if intermediate_value < min(best_intermediate_value, 0.9):
+                best_intermediate_value = intermediate_value
+                trial.set_user_attr(
+                    "best_intermediate_value", (best_intermediate_value, epoch)
+                )
 
-        if trial.should_prune():
-            trainer.finish_training(intermediate_value, trial)
-            raise optuna.TrialPruned()
-    trainer.finish_training(intermediate_value, trial)
-
+            if trial.should_prune():
+                raise optuna.TrialPruned()
+    trial.set_user_attr("weights", trainer.model.weights.tolist())
+    trial.set_user_attr("training_config", config.model_dump())
     return trainer.validate()

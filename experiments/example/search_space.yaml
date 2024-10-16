@@ -20,9 +20,12 @@ loss_fn:
     - "mean_squared_error"
 #    - "binary_cross_entropy_loss"
 sample_size: 129
-model: "additive_quantum"
+model: "scaled_additive_quantum"
+    #  "additive_quantum"
 #    - "stacking_baseline"
 #    - "stacking_quantum"
 #    - "additive_baseline"
 #    - "nlm_join_baseline"
 #    - "nlm_join_quantum"
+init_weights_equally: true
+percentage_subject_predicate: 0.7

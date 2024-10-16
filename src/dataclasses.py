@@ -3,6 +3,9 @@ from typing import Any, Optional
 from pydantic import BaseModel
 
 
+class AggregationConfig(BaseModel):
+    percentage_subject_predicate: float
+
 class TrainingConfig(BaseModel):
     target_dim_digital: int
     strongly_entangling_layers: int
@@ -12,8 +15,12 @@ class TrainingConfig(BaseModel):
     epochs: int
     train_path: str
     val_path: str
+    test_path: str
+    weights_path: str
     loss_fn: str
     model: str
+    init_weights_equally: bool
+    percentage_subject_predicate: float
 
 
 class KnowledgeGraph(BaseModel):
@@ -56,4 +63,6 @@ class SearchSpace(BaseModel):
     neg_per_pos_sample: int
     loss_fn: list
     model: str
+    init_weights_equally: bool
     sample_size: Optional[int] = None
+    percentage_subject_predicate: float

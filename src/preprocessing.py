@@ -10,7 +10,8 @@ from sentence_transformers import SentenceTransformer
 from sklearn.decomposition import PCA
 from torch import Tensor
 
-from src.constants import embedded_entities, embedded_relations, entities, relations
+from src.constants import (embedded_entities, embedded_relations, entities,
+                           relations)
 from src.dataclasses import KnowledgeGraph, PreprocessingConfig
 from src.fb_15k_preprocessing import FB15kNLDCreation
 from src.negative_sampling import CustomNegativeSampling

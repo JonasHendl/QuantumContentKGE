@@ -108,7 +108,9 @@ def rank_eval_pipeline(model, eval_path: str, paths: List[str]):
     ranks = []
     for true_triple_to_eval in true_triples_to_evaluate:
 
-        score = model.forward(np.expand_dims(true_triple_to_eval, axis=1), model.weights)[0]
+        score = model.forward(
+            np.expand_dims(true_triple_to_eval, axis=1), model.weights
+        )[0]
         evaluation_triples = create_evaluation_triples(
             true_triple_to_eval, all_unique_entities
         )

@@ -1,0 +1,14 @@
+batch_size: 256
+dropout: 0.2034383727939654
+epochs: 150
+init_weights_equally: true
+learning_rate: 0.0983694752926251
+loss_fn: mean_squared_error
+model: scaled_additive_quantum
+percentage_subject_predicate: 0.7
+strongly_entangling_layers: 1
+target_dim_digital: 16
+test_path: ..\data\custom\dim_16_samples_129\test.npy
+train_path: ..\data\custom\dim_16_samples_129\train.npy
+val_path: ..\data\custom\dim_16_samples_129\valid.npy
+weights_path: best_weights.npy
