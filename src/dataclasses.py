@@ -1,5 +1,6 @@
 from typing import Any, Optional
 
+import pykeen.sampling
 from pydantic import BaseModel
 
 
@@ -21,6 +22,8 @@ class TrainingConfig(BaseModel):
     model: str
     init_weights_equally: bool
     percentage_subject_predicate: float
+    negative_sampler: Any
+    neg_per_pos_sample: int
 
 
 class KnowledgeGraph(BaseModel):
@@ -53,14 +56,14 @@ class SearchSpace(BaseModel):
     learning_rate_low: float
     learning_rate_high: float
     epochs: int
-    neg_per_pos_sample: int
     embedding_model_type: str
     embedding_model_name: str
     dimensionality_reduction_model: str
     kg: str
     data_folder: str
     kg_folder: str
-    neg_per_pos_sample: int
+    neg_per_pos_sample_low: int
+    neg_per_pos_sample_high: int
     loss_fn: list
     model: str
     init_weights_equally: bool

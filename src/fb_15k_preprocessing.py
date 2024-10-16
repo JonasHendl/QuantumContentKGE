@@ -10,7 +10,7 @@ from src.constants import entities, relations
 
 
 def entity_lookup(
-    data, entity_lookup_table, nld_key=("label", "description")
+    data, entity_lookup_table,
 ) -> Tuple[entities, entities]:
     """
     Look up and retrieve NLD values for entity IDs in the dataset.

@@ -5,3 +5,5 @@
   epochs: 5000
   train_path: "..\\data\\custom\\train.npy"
   val_path: "..\\data\\custom\\valid.npy"
+  negative_sampler: BernoulliNegativeSampler
+  neg_per_pos_sample: 1

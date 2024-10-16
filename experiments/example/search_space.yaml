@@ -15,7 +15,8 @@ dimensionality_reduction_model: PCA
 kg: fb15k237
 data_folder: "..\\data\\custom\\"
 kg_folder: "..\\data\\datasets_knowledge_embedding\\FB15K-237"
-neg_per_pos_sample: 1
+neg_per_pos_sample_low: 1
+neg_per_pos_sample_high: 1
 loss_fn:
     - "mean_squared_error"
 #    - "binary_cross_entropy_loss"

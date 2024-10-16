@@ -13,6 +13,9 @@ from src.preprocessing import create_dir_path
 from src.quantum_circuit import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
 
+from pykeen.datasets import get_dataset
+from pykeen.sampling import BernoulliNegativeSampler
+from pykeen.triples import TriplesFactory
 
 def mean_squared_error(prediction, ground_truth):
     return jnp.mean((prediction - ground_truth) ** (2 * 1))
@@ -41,6 +44,28 @@ def eval_epoch(epoch, max_epoch):
         return True
     return epoch % 50 == 0
 
+def add_labels(triples, corrupt=False):
+    if corrupt:
+        return np.concatenate([triples, -np.ones((triples.shape[0], 1))], axis=1)
+    return np.concatenate([triples, np.ones((triples.shape[0], 1))], axis=1)
+
+def corrupt_triples(true_triples, config):
+    negative_sampler = config.negative_sampler(
+        mapped_triples=true_triples, num_negs_per_pos=config.neg_per_pos_sample, filtered=True
+    )
+    corrupted_triples = negative_sampler.sample(true_triples)
+    corrupted_triples = np.squeeze(corrupted_triples[0])  # select only the corrupted triples not the labels
+    # add label -1 for corrupted triples
+    corrupted_triples = add_labels(corrupted_triples, corrupt=True)
+    true_triples = add_labels(true_triples, corrupt=False)
+    data = np.concatenate([true_triples, corrupted_triples])
+    np.random.shuffle(data)
+    return data
+
+def generate_batches(data, batch_size):
+    for i in range(0, data.shape[0], batch_size):
+        yield jnp.array(data[i:i + batch_size])
+
 class QuantumTraining:
 
     def __init__(self, config: TrainingConfig):
@@ -57,8 +82,17 @@ class QuantumTraining:
         self.opt_state = self.optimizer.init(self.model.weights)
         self.cost_fn = loss_fns[config.loss_fn]
         self.config = config
-        self.train_loader = self.init_dataloader(self.config.train_path)
-        self.val_loader = self.init_dataloader(self.config.val_path)
+
+        neg_per_pos_sample = 1
+        dataset = get_dataset(dataset='fb15k237')
+        self.train_data = dataset.training.mapped_triples
+        self.valid_data = dataset.validation.mapped_triples
+        self.test_data = dataset.testing.mapped_triples
+
+
+
+        #self.val_loader = self.init_dataloader(self.config.val_path)
+        #self.train_loader = self.init_dataloader(self.config.train_path)
 
     def loss_fn(self, weights, inputs, labels):
         predictions = self.model.forward(inputs, weights, self.config.dropout)
@@ -68,8 +102,10 @@ class QuantumTraining:
     def validate(self):
         """loop over validation data to calculate loss"""
         loss = []
-        for i, data in enumerate(self.val_loader, 0):
-            inputs, labels = data
+        data = add_labels(self.valid_data, corrupt=False)
+        batches = generate_batches(data, self.config.batch_size)
+        for batch in batches:
+            inputs, labels = batch[:, :-1], batch[:, -1]
             inputs = jnp.array(inputs)
             predictions = self.model.forward(inputs, self.model.weights, dropout=0.0)
             loss.append(self.cost_fn(predictions, labels))
@@ -79,9 +115,10 @@ class QuantumTraining:
 
     def train_epoch(self, epoch, trail):
         epoch_loss = []
-        for i, data in enumerate(self.train_loader, 0):
-            inputs, labels = data
-            inputs = jnp.array(inputs)
+        data = corrupt_triples(self.train_data, self.config)
+        batches = generate_batches(data, self.config.batch_size)
+        for batch in batches:
+            inputs, labels = batch[:, :-1], batch[:, -1]
             weights = self.model.weights
             loss, grads = jax.value_and_grad(self.loss_fn)(weights, inputs, labels)
 
@@ -143,6 +180,8 @@ def objective(trial, search_space):
         "dropout", search_space.dropout_low, search_space.dropout_high
     )
 
+    neg_per_pos_sample = trial.suggest_int("neg_per_pos_sample", search_space.neg_per_pos_sample_low, search_space.neg_per_pos_sample_high)
+
     loss_fn = trial.suggest_categorical("loss_fn", search_space.loss_fn)
     dir_path = create_dir_path(search_space, target_dim_digital)
     config = TrainingConfig(
@@ -160,6 +199,8 @@ def objective(trial, search_space):
         model=search_space.model,
         init_weights_equally=search_space.init_weights_equally,
         percentage_subject_predicate=search_space.percentage_subject_predicate,
+        negative_sampler=BernoulliNegativeSampler,
+        neg_per_pos_sample=neg_per_pos_sample,
     )
 
     trainer = QuantumTraining(config)

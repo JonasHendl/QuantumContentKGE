@@ -5,10 +5,12 @@ import os
 
 import numpy as np
 import pandas as pd
+from dask.array import unique
 from pykeen.sampling.bernoulli_negative_sampler import BernoulliNegativeSampler
 from sentence_transformers import SentenceTransformer
 from sklearn.decomposition import PCA
 from torch import Tensor
+import json
 
 from src.constants import (embedded_entities, embedded_relations, entities,
                            relations)
@@ -17,6 +19,104 @@ from src.fb_15k_preprocessing import FB15kNLDCreation
 from src.negative_sampling import CustomNegativeSampling
 
 logging.basicConfig(level=logging.INFO)
+
+
+def get_unique_entities_ids(dataset):
+    heads = dataset.mapped_triples[:, 0]
+    tails = dataset.mapped_triples[:, 2]
+    return np.unique(np.concatenate([heads, tails]))
+
+
+def get_unique_relations_ids(dataset):
+    return np.unique(dataset.training.mapped_triples[:, 1])
+
+'''def get_id_ent_map(dataset):
+    ent_id = dataset.entity_to_id
+    id_ent = [k for k, v in ent_id.items()]
+    return id_ent, ent_id
+
+def get_id_rel_map(dataset):
+    rel_id = dataset.relation_to_id
+    id_rel = [k for k, v in rel_id.items()]
+    return id_rel, rel_id'''
+
+def read_json(file_path):
+    with open(file_path, "r") as j:
+        return json.loads(j.read())
+
+def get_id_nld_map(dataset, entity_id_to_nld):
+    unique_train_entities = get_unique_entities_ids(dataset)
+    unique_train_relations = get_unique_relations_ids(dataset)
+
+    id_to_relation = {v: k for k, v in dataset.relation_to_id.items()}
+    id_to_entity = {v: k for k, v in dataset.entity_to_id.items()}
+
+    entities = [id_to_entity[ent] for ent in unique_train_entities]
+    relations = [id_to_relation[rel] for rel in unique_train_relations]
+    nld_key = ("label", "description")
+
+    ent_id_to_nld = {}
+    for ent in entities:
+        nld = []
+        for nld_field in nld_key:
+            nld.append(entity_id_to_nld[ent].get(str(nld_field)))
+        cleaned_nld = [x for x in nld if x is not None]
+        id_key = dataset.entity_to_id[ent]
+        ent_id_to_nld[id_key] = " ".join(cleaned_nld)
+
+    rel_id_to_nld = {}
+    for rel in relations:
+        rel_id_to_nld[rel] = id_to_relation[rel]
+    return ent_id_to_nld, rel_id_to_nld
+
+class CreateFB15KLookupTable:
+
+    def __init__(self, data_set, config):
+        self.dim_red_model = None
+        self.embedding_config = config
+        self.orig_id_to_nld = read_json(self.embedding_config.kg_folder + "entity2wikidata.json")
+        self.col_for_embedding = "description"
+        self.data_set = data_set
+
+
+
+
+    def fit_dim_reducer(self, embeddings: np.ndarray) -> object:
+        if self.embedding_config.dimensionality_reduction_model == "PCA":
+            model = PCA
+        else:
+            raise ValueError(
+                "Only PCA is supported for dimensionality reduction at the moment."
+            )
+        return model(n_components=self.embedding_config.target_dim_digital).fit(
+            embeddings
+        )
+
+
+    def pipeline(self):
+        """Here ID is the numerical ID, e.g. 10. Entity is the entity in the dataset, e.g. "Q10" """
+        dataset = self.data_set
+        # get set of train entities
+        # get set of train relations
+
+        get_id_nld_map()
+
+
+
+
+
+        # fit pca for entities, relations in train set
+
+        # set of all entities, relations
+        # embed all entities, relations
+        # reduce all entities, relations
+
+        # new lookup table key: entity/relation id, value: reduced embedding
+
+
+
+
+
 
 
 def save(data, file, config, optional_specifier=""):
