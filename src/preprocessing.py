@@ -1,286 +1,236 @@
-# imports
-# logging
 import logging
 import os
-
 import numpy as np
-import pandas as pd
-from dask.array import unique
-from pykeen.sampling.bernoulli_negative_sampler import BernoulliNegativeSampler
-from sentence_transformers import SentenceTransformer
-from sklearn.decomposition import PCA
-from torch import Tensor
 import json
-
-from src.constants import (embedded_entities, embedded_relations, entities,
-                           relations)
-from src.dataclasses import KnowledgeGraph, PreprocessingConfig
-from src.fb_15k_preprocessing import FB15kNLDCreation
-from src.negative_sampling import CustomNegativeSampling
+from sklearn.decomposition import PCA
+from umap import UMAP
+from sentence_transformers import SentenceTransformer
+from transformers import AutoTokenizer, AutoModel
+import torch
 
 logging.basicConfig(level=logging.INFO)
 
+EMBEDDING_MODEL_LOOKUP = {
+    "sentence_transformers": [
+        "paraphrase-MiniLM-L6-v2",
+        "all-MiniLM-L6-v2",
+        "all-mpnet-base-v2",
+    ],
+    "huggingface": [
+        "distilbert-base-uncased",
+        "bert-base-uncased",
+        "roberta-base",
+        "xlm-roberta-base",
+    ],
+}
 
-def get_unique_entities_ids(dataset):
-    heads = dataset.mapped_triples[:, 0]
-    tails = dataset.mapped_triples[:, 2]
-    return np.unique(np.concatenate([heads, tails]))
+MODEL_TYPE_LOOKUP = {
+    model_name: "sentence_transformer"
+    for model_name in EMBEDDING_MODEL_LOOKUP["sentence_transformers"]
+}
+MODEL_TYPE_LOOKUP.update(
+    {model_name: "huggingface" for model_name in EMBEDDING_MODEL_LOOKUP["huggingface"]}
+)
 
 
-def get_unique_relations_ids(dataset):
-    return np.unique(dataset.training.mapped_triples[:, 1])
+def embed(embedding_model: object, to_embed: list[str]) -> np.ndarray:
+    logging.info("Embedding the vectors...")
+    return embedding_model.encode(
+        to_embed, convert_to_tensor=True, show_progress_bar=True
+    ).cpu()
 
-'''def get_id_ent_map(dataset):
-    ent_id = dataset.entity_to_id
-    id_ent = [k for k, v in ent_id.items()]
-    return id_ent, ent_id
 
-def get_id_rel_map(dataset):
-    rel_id = dataset.relation_to_id
-    id_rel = [k for k, v in rel_id.items()]
-    return id_rel, rel_id'''
+def get_unique_entities_ids(triples: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Returns the IDS of the unique entities and relations in the dataset."""
+    heads = triples[:, 0]
+    tails = triples[:, 2]
+    return np.unique(np.concatenate([heads, tails])), np.unique(triples[:, 1])
+
 
 def read_json(file_path):
     with open(file_path, "r") as j:
         return json.loads(j.read())
 
-def get_id_nld_map(dataset, entity_id_to_nld):
-    unique_train_entities = get_unique_entities_ids(dataset)
-    unique_train_relations = get_unique_relations_ids(dataset)
+
+def get_all_triples(dataset):
+    train_triples = dataset.training
+    validation_triples = dataset.validation
+    test_triples = dataset.testing
+    return np.concatenate([train_triples, validation_triples, test_triples])
+
+
+def get_id_nld_map(
+    dataset, entity_id_to_nld, relations=False, nld_key=("label", "description")
+):
+    triples = get_all_triples(dataset)
+    unique_entities, unique_relations = get_unique_entities_ids(triples)
 
     id_to_relation = {v: k for k, v in dataset.relation_to_id.items()}
     id_to_entity = {v: k for k, v in dataset.entity_to_id.items()}
 
-    entities = [id_to_entity[ent] for ent in unique_train_entities]
-    relations = [id_to_relation[rel] for rel in unique_train_relations]
-    nld_key = ("label", "description")
+    alpha_num_entities = [id_to_entity[ent] for ent in unique_entities]
+    alpha_num_relations = [id_to_relation[rel] for rel in unique_relations]
 
+    return (
+        get_rel_id_nld_map(alpha_num_relations, id_to_relation, dataset)
+        if relations
+        else get_ent_id_nld_map(alpha_num_entities, entity_id_to_nld, dataset, nld_key)
+    )
+
+
+def get_ent_id_nld_map(alpha_num_entities, entity_id_to_nld, dataset, nld_key):
     ent_id_to_nld = {}
-    for ent in entities:
-        nld = []
-        for nld_field in nld_key:
-            nld.append(entity_id_to_nld[ent].get(str(nld_field)))
+    for ent in alpha_num_entities:
+        nld = [entity_id_to_nld[ent].get(str(nld_field)) for nld_field in nld_key]
         cleaned_nld = [x for x in nld if x is not None]
         id_key = dataset.entity_to_id[ent]
         ent_id_to_nld[id_key] = " ".join(cleaned_nld)
+    return ent_id_to_nld, get_unique_entities_ids(dataset.training)[0]
 
-    rel_id_to_nld = {}
-    for rel in relations:
-        rel_id_to_nld[rel] = id_to_relation[rel]
-    return ent_id_to_nld, rel_id_to_nld
+
+def get_rel_id_nld_map(alpha_num_relations, id_to_relation, dataset):
+    rel_id_to_nld = {rel: id_to_relation[rel] for rel in alpha_num_relations}
+    return rel_id_to_nld, get_unique_entities_ids(dataset.training)[1]
+
+
+def fit_dim_reducer(embeddings: np.ndarray | list, target_dim, method="PCA") -> object:
+    """Fit dimensionality reduction model using PCA or UMAP."""
+    if method == "PCA":
+        model = PCA(n_components=target_dim)
+    elif method == "UMAP":
+        model = UMAP(n_components=target_dim)
+    else:
+        raise ValueError(
+            "Unsupported dimensionality reduction method. Use 'PCA' or 'UMAP'."
+        )
+    return model.fit(embeddings)
+
+
+def embed_items(embedding_model, items: list[str]) -> dict:
+    """Embeds the items and returns a dictionary of embeddings."""
+    logging.info("Embedding items...")
+    embedded_vectors = embedding_model.encode(
+        items, convert_to_tensor=True, show_progress_bar=True
+    ).cpu()
+    return {idx: embedded_vectors[idx] for idx in range(len(items))}
+
+
+def reduce_embeddings(dim_reducer, embeddings: list) -> np.ndarray:
+    """Reduces dimensionality of the given embeddings."""
+    logging.info("Reducing dimensionality of embeddings...")
+    return dim_reducer.transform(embeddings)
+
 
 class CreateFB15KLookupTable:
 
-    def __init__(self, data_set, config):
+    def __init__(self, data_set, config, embedding_models: list):
         self.dim_red_model = None
         self.embedding_config = config
-        self.orig_id_to_nld = read_json(self.embedding_config.kg_folder + "entity2wikidata.json")
-        self.col_for_embedding = "description"
+        self.alpha_num_id_to_nld = read_json(
+            self.embedding_config.kg_folder + "entity2wikidata.json"
+        )
         self.data_set = data_set
+        self.embedding_models = embedding_models
+        self.embedding_model_dicts = self._initialize_embedding_models()
 
+    def _initialize_embedding_models(self):
+        embedding_model_dicts = {}
+        for model_name in self.embedding_models:
+            model_type = MODEL_TYPE_LOOKUP.get(model_name, "sentence_transformer")
+            if model_type == "sentence_transformer":
+                embedding_model_dicts[model_name] = SentenceTransformer(model_name)
+            elif model_type == "huggingface":
+                tokenizer = AutoTokenizer.from_pretrained(model_name)
+                model = AutoModel.from_pretrained(model_name)
+                embedding_model_dicts[model_name] = {
+                    "model": model,
+                    "tokenizer": tokenizer,
+                }
+            else:
+                raise ValueError(
+                    "Unsupported embedding model type. Use 'sentence_transformer' or 'huggingface'."
+                )
+        return embedding_model_dicts
 
-
-
-    def fit_dim_reducer(self, embeddings: np.ndarray) -> object:
-        if self.embedding_config.dimensionality_reduction_model == "PCA":
-            model = PCA
+    def embed(self, texts: list[str], model_name: str) -> np.ndarray:
+        embedding_model = self.embedding_model_dicts[model_name]
+        model_type = MODEL_TYPE_LOOKUP.get(model_name, "sentence_transformer")
+        if model_type == "sentence_transformer":
+            logging.info(f"Embedding with {model_name} (SentenceTransformer)...")
+            return (
+                embedding_model.encode(
+                    texts, convert_to_tensor=True, show_progress_bar=True
+                )
+                .cpu()
+                .numpy()
+            )
+        elif model_type == "huggingface":
+            logging.info(
+                f"Embedding with {model_name} (HuggingFace transformer model)..."
+            )
+            tokenizer = embedding_model["tokenizer"]
+            model = embedding_model["model"]
+            inputs = tokenizer(
+                texts, return_tensors="pt", padding=True, truncation=True
+            )
+            with torch.no_grad():
+                outputs = model(**inputs)
+            embeddings = outputs.last_hidden_state.mean(dim=1)
+            return embeddings.cpu().numpy()
         else:
-            raise ValueError(
-                "Only PCA is supported for dimensionality reduction at the moment."
-            )
-        return model(n_components=self.embedding_config.target_dim_digital).fit(
-            embeddings
-        )
+            raise ValueError("Unsupported embedding model type.")
 
+    def embed_entities_or_relations(self, ids_to_nld: dict, model_name: str) -> dict:
+        """Embeds entities or relations and returns their embeddings."""
+        items = list(ids_to_nld.values())
+        embedded_vectors = self.embed(items, model_name)
+        return {id: embedded_vectors[idx] for idx, id in enumerate(ids_to_nld.keys())}
 
-    def pipeline(self):
-        """Here ID is the numerical ID, e.g. 10. Entity is the entity in the dataset, e.g. "Q10" """
-        dataset = self.data_set
-        # get set of train entities
-        # get set of train relations
-
-        get_id_nld_map()
-
-
-
-
-
-        # fit pca for entities, relations in train set
-
-        # set of all entities, relations
-        # embed all entities, relations
-        # reduce all entities, relations
-
-        # new lookup table key: entity/relation id, value: reduced embedding
-
-
-
-
-
-
-
-def save(data, file, config, optional_specifier=""):
-    save_folder = create_dir_path(config, config.target_dim_digital)
-    if not os.path.exists(save_folder):
-        os.makedirs(save_folder)
-    save_name = os.path.join(
-        save_folder, optional_specifier + file.rsplit(".", 1)[0] + ".npy"
-    )
-    logging.info(f"Saving {save_name}...")
-    np.save(save_name, data)
-
-
-def get_class_label(data, is_corrupted):
-    sign = -1 if is_corrupted else 1
-    return sign * np.ones((data.shape[0], 1))
-
-
-def create_nld_version(
-    data: pd.DataFrame, config: PreprocessingConfig, fb_dir: str
-) -> pd.DataFrame:
-    # specific for fb15k237
-    if config.kg == "fb15k237":
-        return FB15kNLDCreation(data, fb_dir).create_nld_version()
-    else:
-        raise ValueError(f"Knowledge graph {config.kg} not supported")
-
-
-def create_nld_data(config) -> dict[str, pd.DataFrame]:
-    datasets = {}
-    for file in os.listdir(config.kg_folder):
-        if file.endswith(".txt"):
-            logging.info(f"Preprocessing {file}...")
-            data_path = os.path.join(config.kg_folder, file)
-            data = pd.read_csv(data_path, sep="\t")
-            data.columns = ["head", "relation", "tail"]
-            if config.sample_size is not None and config.sample_size < data.shape[0]:
-                data = data.sample(n=config.sample_size, random_state=42)
-            nld_df = create_nld_version(data, config, config.kg_folder)
-            datasets[file.rsplit(".", 1)[0]] = nld_df
-    return datasets
-
-
-def preprocess_pipeline(config) -> None:
-    nld_data = create_nld_data(config)
-
-    embedder = Embedder(config)
-    unique_train_nlds = pd.unique(nld_data["train"].values.ravel())
-    unique_train_embeddings = embedder.embed(unique_train_nlds)
-    fitted_dim_reducer = embedder.fit_dim_reducer(unique_train_embeddings)
-
-    unique_validation_nlds = pd.unique(nld_data["valid"].values.ravel())
-    unique_test_nlds = pd.unique(nld_data["test"].values.ravel())
-
-    unique_nlds = pd.unique(
-        np.concatenate([unique_train_nlds, unique_validation_nlds, unique_test_nlds])
-    )
-    embedded_nlds = embedder.embed(unique_nlds)
-    reduced_embeddings = fitted_dim_reducer.transform(embedded_nlds)
-    lookup_table = {id: reduced_embeddings[idx] for idx, id in enumerate(unique_nlds)}
-
-    for key in nld_data.keys():
-        data = nld_data[key]
-        data = np.array(data)
-        data, labels = create_negative_samples(data, config.neg_per_pos_sample)
-        data = pd.DataFrame(data).map(lambda x: lookup_table.get(x))  # applymap
-        data["label"] = labels
-        save(data, key, config)
-
-
-def create_negative_samples(positive_samples, neg_per_pos_samples=2) -> np.ndarray:
-    negative_sampler = CustomNegativeSampling(
-        positive_samples, BernoulliNegativeSampler
-    )
-    negative_samples = negative_sampler.sample(positive_samples, neg_per_pos_samples)
-    if negative_samples.ndim == 3:
-        negative_samples = negative_samples.reshape(-1, negative_samples.shape[-1])
-
-    pos_labels = get_class_label(positive_samples, False)
-    neg_labels = get_class_label(negative_samples, True)
-    labels = np.vstack((pos_labels, neg_labels))
-    return np.concatenate([positive_samples, negative_samples]), labels
-
-
-class Embedder:
-    """Embeds the nld features of the entities and relations in the dataset
-    using a pre-trained sentence transformer model."""
-
-    def __init__(self, embedding_config: PreprocessingConfig):
-        self.embedded_data = {}
-        self.reduced_data = {}
-        self.fitted_reduction_model = None
-        self.embedding_config = embedding_config
-        self.embedding_model = SentenceTransformer(
-            embedding_config.embedding_model_name
-        )
-
-    def embed(self, to_embed: entities | relations) -> object:
-        logging.info(f"Embedding the vectors...")
-        return self.embedding_model.encode(
-            to_embed, convert_to_tensor=True, show_progress_bar=True
-        ).cpu()
-
-    def fit_dim_reducer(self, embeddings: np.ndarray) -> np.ndarray:
-        if self.embedding_config.dimensionality_reduction_model == "PCA":
-            model = PCA
-        else:
-            raise ValueError(
-                "Only PCA is supported for dimensionality reduction at the moment."
-            )
-        return model(n_components=self.embedding_config.target_dim_digital).fit(
-            embeddings
-        )
-
-    def embed_kg(self) -> KnowledgeGraph:
-        for key in self.data.keys():
-            self.embedded_data[key] = self.embed(self.data[key])
-
-        fitted_dim_reducer = self.fit_dim_reducer(
-            np.concatenate(
-                [
-                    self.embedded_data["head"],
-                    self.embedded_data["relation"],
-                    self.embedded_data["tail"],
-                ]
-            )
-        )
-        for key in self.data.keys():
-            self.reduced_data[key] = fitted_dim_reducer.transform(
-                self.embedded_data[key]
-            )
-
-        return KnowledgeGraph(
-            head=self.embedded_data["head"],
-            relation=self.embedded_data["relation"],
-            tail=self.embedded_data["tail"],
-        )
-
-
-def create_dir_path(config, dimension):
-    return os.path.join(
-        config.data_folder, f"dim_{str(dimension)}_samples_{config.sample_size}"
-    )
-
-
-def create_datasets(search_space):
-    for dimension in range(
-        search_space.target_dim_digital_low, search_space.target_dim_digital_high + 1
+    def reduce_entity_or_relation_embeddings(
+        self, embeddings: dict, unique_ids: np.ndarray, model_name: str
     ):
-        dir_path = create_dir_path(search_space, 2**dimension)
-        check_if_exists = os.path.join(dir_path, "train.npy")
-        if os.path.exists(check_if_exists):
-            logging.info(f"Dataset for this setup {dir_path} already exists.")
-            continue
-        logging.info(f"Preprocessing for target dimension: {2**dimension}")
-        prepro_config = PreprocessingConfig(
-            target_dim_digital=2**dimension,
-            embedding_model_type="sentence_transformer",
-            embedding_model_name="all-mpnet-base-v2",  # " "all-mpnet-base-v2"	dim: 768 paraphrase-MiniLM-L6-v2" dim: 384 for 5 times the speed but little less performance,
-            dimensionality_reduction_model="PCA",
-            kg=search_space.kg,
-            kg_folder=search_space.kg_folder,
-            data_folder=search_space.data_folder,
-            sample_size=search_space.sample_size,
-            neg_per_pos_sample=search_space.neg_per_pos_sample,
+        """Reduces dimensionality of embeddings using PCA and UMAP, and saves the results."""
+        training_embeddings = [embeddings[id] for id in unique_ids]
+        for target_dim in range(
+            self.embedding_config.target_dim_digital_low,
+            self.embedding_config.target_dim_digital_high + 1,
+        ):
+            for method in ["PCA", "UMAP"]:
+                dim_reducer = fit_dim_reducer(
+                    training_embeddings, target_dim, method=method
+                )
+                reduced_embeddings = reduce_embeddings(dim_reducer, training_embeddings)
+                id_to_reduced_embed = {
+                    unique_ids[idx]: reduced_embeddings[idx]
+                    for idx in range(len(unique_ids))
+                }
+                self.save_reduced_embeddings(
+                    id_to_reduced_embed, target_dim, method, model_name
+                )
+
+    def save_reduced_embeddings(
+        self, id_to_reduced_embed, target_dim, method, model_name
+    ):
+        """Save reduced embeddings as JSON."""
+        output_path = os.path.join(
+            self.embedding_config.kg_folder,
+            f"{model_name}_reduced_embeddings_{method}_{target_dim}d.json",
         )
-        preprocess_pipeline(prepro_config)
+        with open(output_path, "w") as outfile:
+            json.dump(id_to_reduced_embed, outfile)
+        logging.info(f"Saved reduced embeddings for {model_name} to {output_path}")
+
+    def process_entity_or_relation_embeddings(self, mode: str):
+        dataset = self.data_set
+        ids_to_nld, unique_ids = get_id_nld_map(
+            dataset, self.alpha_num_id_to_nld, relations=(mode == "relation")
+        )
+        for model_name in self.embedding_models:
+            embeddings = self.embed_entities_or_relations(ids_to_nld, model_name)
+            self.reduce_entity_or_relation_embeddings(
+                embeddings, unique_ids, model_name
+            )
+
+    def run_all(self):
+        self.process_entity_or_relation_embeddings("entity")
+        self.process_entity_or_relation_embeddings("relation")

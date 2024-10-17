@@ -23,14 +23,14 @@ def save_model_if_best(study, trial):
         # Save the model weights
         weights = trial.user_attrs["weights"]
         training_config = trial.user_attrs["training_config"]
-        #save config as yaml
+        # save config as yaml
         with open("best_training_config.yaml", "w") as f:
             yaml.dump(training_config, f)
         np.save("best_weights.npy", weights)
 
 
 jax.config.update("jax_enable_x64", True)
-search_space_path= "..\\experiments\\example\\search_space.yaml"
+search_space_path = "..\\experiments\\example\\search_space.yaml"
 search_space = load_search_space(search_space_path)
 create_datasets(search_space)
 
@@ -44,7 +44,10 @@ study = optuna.create_study(
     load_if_exists=True,
 )
 
-study.optimize(partial(objective, search_space=search_space), n_trials=400,
-    callbacks=[save_model_if_best])
+study.optimize(
+    partial(objective, search_space=search_space),
+    n_trials=400,
+    callbacks=[save_model_if_best],
+)
 joblib.dump(study, "study.pkl")
 logging.info(f"Best trial: {study.best_trial.params}")

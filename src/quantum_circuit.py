@@ -6,26 +6,32 @@ import jax.numpy as jnp
 import pennylane as qml
 from jax import vmap
 from pennylane import (  # Depending on which you use the plot looks different
-    AmplitudeEmbedding, MottonenStatePreparation)
+    AmplitudeEmbedding,
+    MottonenStatePreparation,
+)
 from pennylane.measurements import ProbabilityMP
 from src.dataclasses import AggregationConfig
+
 
 def additive_aggregation(inputs, config: AggregationConfig = None):
     subject_predicate = jnp.add(inputs[0], inputs[1])
     object_ = inputs[-1]
     return subject_predicate, object_
 
+
 def no_aggregation(inputs, config: AggregationConfig = None):
     return inputs[0], inputs[2]
+
 
 def stacking_aggregation(inputs, config: AggregationConfig = None):
     subject_predicate = jnp.concatenate((inputs[1], inputs[0]))
     object_predicate = jnp.concatenate((inputs[1], inputs[2]))
     return subject_predicate, object_predicate
 
+
 def scaled_additive_aggregation(inputs, config: AggregationConfig):
     scaled_input_0 = config.percentage_subject_predicate * inputs[0]
-    scaled_input_1 = (1-config.percentage_subject_predicate) * inputs[1]
+    scaled_input_1 = (1 - config.percentage_subject_predicate) * inputs[1]
     subject_predicate = jnp.add(scaled_input_0, scaled_input_1)
     object_ = inputs[-1]
     return subject_predicate, object_
@@ -91,7 +97,7 @@ def _dropout(weights, rate=0.1):
 
 class QuantumSimulation:
     def __init__(self, config, target_dim_digital: int) -> None:
-        self.model =  config.model
+        self.model = config.model
 
         self.aggregation_fn = aggregation_fns[self.model]
         self.aggregation_config = AggregationConfig(
@@ -115,8 +121,6 @@ class QuantumSimulation:
             else:
                 tail_weights = jax.random.normal(jax.random.PRNGKey(1), shape)
             self.weights = jnp.concatenate((head_weights, tail_weights))
-
-
 
     def forward(self, inputs, weights, dropout=0.0):
         aggregated_inputs = self.aggregation_fn(inputs, config=self.aggregation_config)

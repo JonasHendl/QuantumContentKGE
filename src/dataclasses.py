@@ -7,6 +7,7 @@ from pydantic import BaseModel
 class AggregationConfig(BaseModel):
     percentage_subject_predicate: float
 
+
 class TrainingConfig(BaseModel):
     target_dim_digital: int
     strongly_entangling_layers: int
@@ -34,9 +35,8 @@ class KnowledgeGraph(BaseModel):
 
 class PreprocessingConfig(BaseModel):
     target_dim_digital: int
-    embedding_model_type: str = "sentence_transformer"
-    embedding_model_name: str = "paraphrase-MiniLM-L6-v2"
-    dimensionality_reduction_model: str = "PCA"
+    embedding_model_name: list = ["paraphrase-MiniLM-L6-v2"]
+    dimensionality_reduction_model: list = ["PCA"]
     neg_per_pos_sample: int
     kg: str
     kg_folder: str
@@ -56,9 +56,6 @@ class SearchSpace(BaseModel):
     learning_rate_low: float
     learning_rate_high: float
     epochs: int
-    embedding_model_type: str
-    embedding_model_name: str
-    dimensionality_reduction_model: str
     kg: str
     data_folder: str
     kg_folder: str
@@ -69,3 +66,5 @@ class SearchSpace(BaseModel):
     init_weights_equally: bool
     sample_size: Optional[int] = None
     percentage_subject_predicate: float
+    dimensionality_reduction_model: list
+    embedding_model_name: list

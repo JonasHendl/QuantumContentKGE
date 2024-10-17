@@ -7,15 +7,14 @@ import numpy as np
 import optax
 import optuna
 
-from src.data_loaders import CustomTripleDataset, NumpyLoader
+
 from src.dataclasses import TrainingConfig
-from src.preprocessing import create_dir_path
 from src.quantum_circuit import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
 
 from pykeen.datasets import get_dataset
 from pykeen.sampling import BernoulliNegativeSampler
-from pykeen.triples import TriplesFactory
+
 
 def mean_squared_error(prediction, ground_truth):
     return jnp.mean((prediction - ground_truth) ** (2 * 1))
@@ -37,6 +36,7 @@ loss_fns = {
     "binary_cross_entropy_loss": binary_cross_entropy_loss,
 }
 
+
 def eval_epoch(epoch, max_epoch):
     if epoch == 0:
         return False
@@ -44,17 +44,23 @@ def eval_epoch(epoch, max_epoch):
         return True
     return epoch % 50 == 0
 
+
 def add_labels(triples, corrupt=False):
     if corrupt:
         return np.concatenate([triples, -np.ones((triples.shape[0], 1))], axis=1)
     return np.concatenate([triples, np.ones((triples.shape[0], 1))], axis=1)
 
+
 def corrupt_triples(true_triples, config):
     negative_sampler = config.negative_sampler(
-        mapped_triples=true_triples, num_negs_per_pos=config.neg_per_pos_sample, filtered=True
+        mapped_triples=true_triples,
+        num_negs_per_pos=config.neg_per_pos_sample,
+        filtered=True,
     )
     corrupted_triples = negative_sampler.sample(true_triples)
-    corrupted_triples = np.squeeze(corrupted_triples[0])  # select only the corrupted triples not the labels
+    corrupted_triples = np.squeeze(
+        corrupted_triples[0]
+    )  # select only the corrupted triples not the labels
     # add label -1 for corrupted triples
     corrupted_triples = add_labels(corrupted_triples, corrupt=True)
     true_triples = add_labels(true_triples, corrupt=False)
@@ -62,9 +68,11 @@ def corrupt_triples(true_triples, config):
     np.random.shuffle(data)
     return data
 
+
 def generate_batches(data, batch_size):
     for i in range(0, data.shape[0], batch_size):
-        yield jnp.array(data[i:i + batch_size])
+        yield jnp.array(data[i : i + batch_size])
+
 
 class QuantumTraining:
 
@@ -75,7 +83,8 @@ class QuantumTraining:
             target_dim_digital = config.target_dim_digital * 2
 
         self.model = QuantumSimulation(
-            config, target_dim_digital,
+            config,
+            target_dim_digital,
         )
 
         self.optimizer = optax.adam(config.learning_rate)
@@ -84,15 +93,13 @@ class QuantumTraining:
         self.config = config
 
         neg_per_pos_sample = 1
-        dataset = get_dataset(dataset='fb15k237')
+        dataset = get_dataset(dataset="fb15k237")
         self.train_data = dataset.training.mapped_triples
         self.valid_data = dataset.validation.mapped_triples
         self.test_data = dataset.testing.mapped_triples
 
-
-
-        #self.val_loader = self.init_dataloader(self.config.val_path)
-        #self.train_loader = self.init_dataloader(self.config.train_path)
+        # self.val_loader = self.init_dataloader(self.config.val_path)
+        # self.train_loader = self.init_dataloader(self.config.train_path)
 
     def loss_fn(self, weights, inputs, labels):
         predictions = self.model.forward(inputs, weights, self.config.dropout)
@@ -134,7 +141,9 @@ class QuantumTraining:
     def report_rank_based_metrics(self, trial, final_eval=False):
         if final_eval:
             metrics = rank_eval_pipeline(
-                self.model, self.config.test_path, [self.config.train_path, self.config.val_path]
+                self.model,
+                self.config.test_path,
+                [self.config.train_path, self.config.val_path],
             )
             logging.info(f"Final metrics: {metrics}")
             return metrics
@@ -149,65 +158,76 @@ class QuantumTraining:
         trial.set_user_attr("Hits@3", metrics["Hits@3"])
         trial.set_user_attr("Hits@10", metrics["Hits@10"])
         return metrics
-    def init_dataloader(self, path):
-        data = CustomTripleDataset(data_path=path)
-        return NumpyLoader(data, self.config.batch_size, shuffle=True)
+
+
+def suggest_hyperparameters(trial, search_space):
+    return {
+        "target_dim_digital": 2
+        ** trial.suggest_int(
+            "target_dim_digital",
+            search_space.target_dim_digital_low,
+            search_space.target_dim_digital_high,
+        ),
+        "strongly_entangling_layers": trial.suggest_int(
+            "strongly_entangling_layers",
+            search_space.strongly_entangling_layers_low,
+            search_space.strongly_entangling_layers_high,
+        ),
+        "batch_size": 2
+        ** trial.suggest_int(
+            "batch_size", search_space.batch_size_low, search_space.batch_size_high
+        ),
+        "learning_rate": trial.suggest_float(
+            "learning_rate",
+            search_space.learning_rate_low,
+            search_space.learning_rate_high,
+            log=True,
+        ),
+        "dropout": trial.suggest_float(
+            "dropout", search_space.dropout_low, search_space.dropout_high
+        ),
+        "neg_per_pos_sample": trial.suggest_int(
+            "neg_per_pos_sample",
+            search_space.neg_per_pos_sample_low,
+            search_space.neg_per_pos_sample_high,
+        ),
+        "loss_fn": trial.suggest_categorical("loss_fn", search_space.loss_fn),
+        "embedding_model_name": trial.suggest_categorical(
+            "embedding_model_name", search_space.embedding_model_name
+        ),
+        "dimensionality_reduction_model": trial.suggest_categorical(
+            "dimensionality_reduction_model",
+            search_space.dimensionality_reduction_model,
+        ),
+    }
 
 
 def objective(trial, search_space):
-    exponent_target_dim_digital = trial.suggest_int(
-        "target_dim_digital",
-        search_space.target_dim_digital_low,
-        search_space.target_dim_digital_high,
-    )
-    target_dim_digital = 2**exponent_target_dim_digital
-    strongly_entangling_layers = trial.suggest_int(
-        "strongly_entangling_layers",
-        search_space.strongly_entangling_layers_low,
-        search_space.strongly_entangling_layers_high,
-    )
-    exponent_batch_size = trial.suggest_int(
-        "batch_size", search_space.batch_size_low, search_space.batch_size_high
-    )
-    batch_size = 2**exponent_batch_size
-    learning_rate = trial.suggest_float(
-        "learning_rate",
-        search_space.learning_rate_low,
-        search_space.learning_rate_high,
-        log=True,
-    )
-    dropout = trial.suggest_float(
-        "dropout", search_space.dropout_low, search_space.dropout_high
-    )
+    params = suggest_hyperparameters(trial, search_space)
 
-    neg_per_pos_sample = trial.suggest_int("neg_per_pos_sample", search_space.neg_per_pos_sample_low, search_space.neg_per_pos_sample_high)
-
-    loss_fn = trial.suggest_categorical("loss_fn", search_space.loss_fn)
-    dir_path = create_dir_path(search_space, target_dim_digital)
     config = TrainingConfig(
-        target_dim_digital=target_dim_digital,
-        strongly_entangling_layers=strongly_entangling_layers,
-        batch_size=batch_size,
-        learning_rate=learning_rate,
+        target_dim_digital=params["target_dim_digital"],
+        strongly_entangling_layers=params["strongly_entangling_layers"],
+        batch_size=params["batch_size"],
+        learning_rate=params["learning_rate"],
         epochs=search_space.epochs,
-        train_path=os.path.join(dir_path, "train.npy"),
-        val_path=os.path.join(dir_path, "valid.npy"),
-        test_path=os.path.join(dir_path, "test.npy"),
         weights_path="best_weights.npy",
-        dropout=dropout,
-        loss_fn=loss_fn,
+        dropout=params["dropout"],
+        loss_fn=params["loss_fn"],
         model=search_space.model,
         init_weights_equally=search_space.init_weights_equally,
         percentage_subject_predicate=search_space.percentage_subject_predicate,
         negative_sampler=BernoulliNegativeSampler,
-        neg_per_pos_sample=neg_per_pos_sample,
+        neg_per_pos_sample=params["neg_per_pos_sample"],
+        embedding_model_name=params["embedding_model_name"],
+        dimensionality_reduction_model=params["dimensionality_reduction_model"],
     )
 
     trainer = QuantumTraining(config)
     best_intermediate_value = 2
     for epoch in range(trainer.config.epochs):
         trainer.train_epoch(epoch, trial)
-        if eval_epoch(epoch, max_epoch=trainer.config.epochs-1):
+        if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
             metrics = trainer.report_rank_based_metrics(trial)
             intermediate_value = metrics["MR"]
             if intermediate_value < min(best_intermediate_value, 0.9):
