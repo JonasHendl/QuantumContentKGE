@@ -1,10 +1,14 @@
 import logging
 from functools import partial
+import os
+
+
 
 import jax
 import jax.numpy as jnp
 import pennylane as qml
 from jax import vmap
+from jaxlib.xla_extension import ArrayImpl
 from pennylane import (  # Depending on which you use the plot looks different
     AmplitudeEmbedding,
     MottonenStatePreparation,
@@ -14,26 +18,30 @@ from src.dataclasses import AggregationConfig
 
 
 def additive_aggregation(inputs, config: AggregationConfig = None):
-    subject_predicate = jnp.add(inputs[0], inputs[1])
-    object_ = inputs[-1]
+    # inputs: [batch_size, n, embedding_dim]
+    subject_predicate = jnp.add(inputs[:, 0, :], inputs[:, 1, :])  # [batch_size, embedding_dim]
+    object_ = inputs[:, -1, :]  # [batch_size, embedding_dim]
     return subject_predicate, object_
 
 
 def no_aggregation(inputs, config: AggregationConfig = None):
-    return inputs[0], inputs[2]
+    # inputs: [batch_size, n, embedding_dim]
+    return inputs[:, 0, :], inputs[:, 2, :]  # [batch_size, embedding_dim], [batch_size, embedding_dim]
 
 
 def stacking_aggregation(inputs, config: AggregationConfig = None):
-    subject_predicate = jnp.concatenate((inputs[1], inputs[0]))
-    object_predicate = jnp.concatenate((inputs[1], inputs[2]))
+    # inputs: [batch_size, n, embedding_dim]
+    subject_predicate = jnp.concatenate((inputs[:, 1, :], inputs[:, 0, :]), axis=1)  # [batch_size, 2 * embedding_dim]
+    object_predicate = jnp.concatenate((inputs[:, 1, :], inputs[:, 2, :]), axis=1)  # [batch_size, 2 * embedding_dim]
     return subject_predicate, object_predicate
 
 
 def scaled_additive_aggregation(inputs, config: AggregationConfig):
-    scaled_input_0 = config.percentage_subject_predicate * inputs[0]
-    scaled_input_1 = (1 - config.percentage_subject_predicate) * inputs[1]
-    subject_predicate = jnp.add(scaled_input_0, scaled_input_1)
-    object_ = inputs[-1]
+    # inputs: [batch_size, n, embedding_dim]
+    scaled_input_0 = config.percentage_subject_predicate * inputs[:, 0, :]
+    scaled_input_1 = (1 - config.percentage_subject_predicate) * inputs[:, 1, :]
+    subject_predicate = jnp.add(scaled_input_0, scaled_input_1)  # [batch_size, embedding_dim]
+    object_ = inputs[:, -1, :]  # [batch_size, embedding_dim]
     return subject_predicate, object_
 
 
@@ -73,7 +81,6 @@ def circuit(inputs, weights, max_wire, dropout=0.0) -> ProbabilityMP:
     weights = _dropout(weights, rate=dropout)
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
-    # TODO check if I have to switch to false, true according to paper. What would the difference be???
 
     control(strongly_entangling_block, inputs[0], weights[0:1, ...], max_wire)
     control(
@@ -96,8 +103,11 @@ def _dropout(weights, rate=0.1):
 
 
 class QuantumSimulation:
-    def __init__(self, config, target_dim_digital: int) -> None:
+    def __init__(
+        self, config, target_dim_digital: int, id_to_embedding: dict[int, list[float]]
+    ) -> None:
         self.model = config.model
+        self.id_to_embedding = id_to_embedding
 
         self.aggregation_fn = aggregation_fns[self.model]
         self.aggregation_config = AggregationConfig(
@@ -122,8 +132,52 @@ class QuantumSimulation:
                 tail_weights = jax.random.normal(jax.random.PRNGKey(1), shape)
             self.weights = jnp.concatenate((head_weights, tail_weights))
 
-    def forward(self, inputs, weights, dropout=0.0):
-        aggregated_inputs = self.aggregation_fn(inputs, config=self.aggregation_config)
+        # Convert the id_to_embedding dictionary to JAX arrays
+        self.ids = jnp.array([int(k) for k in self.id_to_embedding.keys()])
+        self.embeddings = jnp.array(list(self.id_to_embedding.values()))
+
+        # Sort IDs and embeddings for efficient lookup
+        sorted_indices = jnp.argsort(self.ids)
+        self.sorted_ids = self.ids[sorted_indices]
+        self.sorted_embeddings = self.embeddings[sorted_indices]
+
+        # Create a partial mapping function with sorted IDs and embeddings
+        self.map_id_to_embedding = partial(
+            self._map_id_to_embedding,
+            sorted_ids=self.sorted_ids,
+            sorted_embeddings=self.sorted_embeddings,
+        )
+
+    @staticmethod
+    def _map_id_to_embedding(input_id, sorted_ids, sorted_embeddings):
+        idx = jnp.searchsorted(sorted_ids, input_id, side="left")
+        idx = jnp.where(idx < len(sorted_ids), idx, len(sorted_ids) - 1)
+        matched_id = sorted_ids[idx]
+        embedding = jnp.where(
+            matched_id == input_id,
+            sorted_embeddings[idx],
+            jnp.zeros_like(sorted_embeddings[0]),
+        )
+        return embedding
+
+    def forward(self, inputs: ArrayImpl, weights, dropout=0.0):
+        # inputs: [batch_size, n], where n is 3 or 4
+        # Map IDs to embeddings
+        # Vectorize the mapping function over 'n' and 'batch_size' dimensions
+        vmap_over_n = jax.vmap(self.map_id_to_embedding, in_axes=0)
+        vmap_over_batch = jax.vmap(vmap_over_n, in_axes=0)
+        inputs_embeddings = vmap_over_batch(inputs)  # [batch_size, n, embedding_dim]
+
+        # Perform aggregation on embeddings
+        subject_predicate, object_ = self.aggregation_fn(
+            inputs_embeddings, config=self.aggregation_config
+        )
+
+        # Stack the aggregated inputs for the circuit
+        # For the circuit, inputs should be [batch_size, 2, embedding_dim]
+        aggregated_inputs = jnp.stack((subject_predicate, object_), axis=1)
+
+        # Expand the circuit over the batch dimension
         expanded_circuit = vmap(circuit, in_axes=(0, None, None, None))
         probs = expanded_circuit(aggregated_inputs, weights, self.max_wire, dropout)
         prob_spo = calc_prob_spo(probs)

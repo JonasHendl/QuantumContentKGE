@@ -2,8 +2,7 @@ import logging
 from typing import List, Tuple
 
 import numpy as np
-
-from src.quantum_training import CustomTripleDataset, NumpyLoader
+from more_itertools.more import all_unique
 
 
 def aggregate_metrics(ranks):
@@ -44,20 +43,11 @@ def filter_known_triples(triples, known_triples):
     return filtered_triples
 
 
-def init_dataset(path):
-    return CustomTripleDataset(data_path=path)
-
-
-def init_dataloader(dataset, batch_size):
-    return NumpyLoader(dataset, batch_size=batch_size)
-
-
 def create_evaluation_triples(triple, all_entities, mode=("head", "tail")):
     # For h, r, e  or e, r, t create a triple
     evaluation_triples = []
     head, relation, tail = triple
     for entity in all_entities:
-        entity = tuple(entity)
         if "head" in mode:
             evaluation_triples.append((entity, relation, tail))
         if "tail" in mode:
@@ -69,42 +59,37 @@ def evaluate_model(model, triples, batch_size=128):
     scores = []
     for i in range(0, len(triples), batch_size):
         batch = triples[i : i + batch_size]
-        batch = np.array(batch).reshape(3, -1, len(batch[0][0]))
+        batch = np.array(batch)
         batch_scores = model.forward(batch, model.weights)
         scores.extend(batch_scores)
     return scores
 
 
-def get_unique_entities_and_triples(paths, embedding_length) -> Tuple[np.ndarray, set]:
-    all_entities = np.empty(shape=(0, embedding_length))
-    all_known_triples = set()
-    for path in paths:
-        dataset = init_dataset(path)
-        other_entities = dataset.get_all_entities()
-        all_entities = np.vstack([all_entities, other_entities])
-        all_known_triples = all_known_triples.union(set(dataset.get_known_triples()))
-
-    return all_entities, all_known_triples
-
-
-def rank_eval_pipeline(model, eval_path: str, paths: List[str]):
+def rank_eval_pipeline(model, kg, validation: bool = True):
     logging.info("Executing ranked based evaluation pipeline. Caution: This is slow.")
     adjust_for_1_indexing = 1
-    eval_dataset = init_dataset(eval_path)
-    paths = [eval_path] + paths
+    if validation:
+        valid_dataset = kg.validation.mapped_triples
+        known_dataset = np.concatenate(
+            [kg.training.mapped_triples, kg.validation.mapped_triples]
+        )
+    else:
+        valid_dataset = kg.testing.mapped_triples
+        known_dataset = np.concatenate(
+            [
+                kg.training.mapped_triples,
+                kg.validation.mapped_triples,
+                kg.testing.mapped_triples,
+            ]
+        )
 
-    all_unique_entities, all_known_triples = get_unique_entities_and_triples(
-        paths, embedding_length=eval_dataset.embedding_length
+    all_unique_entities = np.unique(
+        np.concatenate([known_dataset[:, 0], known_dataset[:, 2]])
     )
+    all_known_triples = set([tuple(triple) for triple in known_dataset])
 
-    true_triples_to_evaluate = eval_dataset.get_known_triples()
+    true_triples_to_evaluate = np.unique(valid_dataset, axis=0)
 
-    existing_triples_percentage = 1
-    true_triples_to_evaluate = set(
-        list(true_triples_to_evaluate)[
-            : int(len(true_triples_to_evaluate) * existing_triples_percentage)
-        ]
-    )
     ranks = []
     for true_triple_to_eval in true_triples_to_evaluate:
 

@@ -6,15 +6,15 @@ import jax.numpy as jnp
 import numpy as np
 import optax
 import optuna
-
+from PIL.TiffTags import lookup
 
 from src.dataclasses import TrainingConfig
 from src.quantum_circuit import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
-
 from pykeen.datasets import get_dataset
 from pykeen.sampling import BernoulliNegativeSampler
 
+from src.utils import generate_output_path, read_json
 
 def mean_squared_error(prediction, ground_truth):
     return jnp.mean((prediction - ground_truth) ** (2 * 1))
@@ -39,7 +39,7 @@ loss_fns = {
 
 def eval_epoch(epoch, max_epoch):
     if epoch == 0:
-        return False
+        return True
     if epoch == max_epoch:
         return True
     return epoch % 50 == 0
@@ -85,6 +85,7 @@ class QuantumTraining:
         self.model = QuantumSimulation(
             config,
             target_dim_digital,
+            id_to_embedding=read_json(config.look_up_file),
         )
 
         self.optimizer = optax.adam(config.learning_rate)
@@ -92,14 +93,11 @@ class QuantumTraining:
         self.cost_fn = loss_fns[config.loss_fn]
         self.config = config
 
-        neg_per_pos_sample = 1
         dataset = get_dataset(dataset="fb15k237")
+        self.kg = dataset
         self.train_data = dataset.training.mapped_triples
         self.valid_data = dataset.validation.mapped_triples
         self.test_data = dataset.testing.mapped_triples
-
-        # self.val_loader = self.init_dataloader(self.config.val_path)
-        # self.train_loader = self.init_dataloader(self.config.train_path)
 
     def loss_fn(self, weights, inputs, labels):
         predictions = self.model.forward(inputs, weights, self.config.dropout)
@@ -138,19 +136,9 @@ class QuantumTraining:
             epoch_loss.append(loss)
         print(f"Epoch {epoch} loss: {np.mean(epoch_loss)}")
 
-    def report_rank_based_metrics(self, trial, final_eval=False):
-        if final_eval:
-            metrics = rank_eval_pipeline(
-                self.model,
-                self.config.test_path,
-                [self.config.train_path, self.config.val_path],
-            )
-            logging.info(f"Final metrics: {metrics}")
-            return metrics
-        else:
-            metrics = rank_eval_pipeline(
-                self.model, self.config.val_path, [self.config.train_path]
-            )
+    def report_rank_based_metrics(self, trial):
+        metrics = rank_eval_pipeline(self.model, self.kg, validation=True)
+
         logging.info(f"Metrics: {metrics}")
         trial.set_user_attr("MR", metrics["MR"])
         trial.set_user_attr("MRR", metrics["MRR"])
@@ -193,35 +181,37 @@ def suggest_hyperparameters(trial, search_space):
         ),
         "loss_fn": trial.suggest_categorical("loss_fn", search_space.loss_fn),
         "embedding_model_name": trial.suggest_categorical(
-            "embedding_model_name", search_space.embedding_model_name
+            "embedding_model_name", search_space.embedding_model_names
         ),
         "dimensionality_reduction_model": trial.suggest_categorical(
             "dimensionality_reduction_model",
-            search_space.dimensionality_reduction_model,
+            search_space.dimensionality_reduction_models,
         ),
     }
 
 
 def objective(trial, search_space):
     params = suggest_hyperparameters(trial, search_space)
-
+    look_up_file = generate_output_path(search_space, params["embedding_model_name"], params["dimensionality_reduction_model"], params["target_dim_digital"])
     config = TrainingConfig(
-        target_dim_digital=params["target_dim_digital"],
-        strongly_entangling_layers=params["strongly_entangling_layers"],
-        batch_size=params["batch_size"],
-        learning_rate=params["learning_rate"],
-        epochs=search_space.epochs,
-        weights_path="best_weights.npy",
-        dropout=params["dropout"],
-        loss_fn=params["loss_fn"],
         model=search_space.model,
         init_weights_equally=search_space.init_weights_equally,
         percentage_subject_predicate=search_space.percentage_subject_predicate,
-        negative_sampler=BernoulliNegativeSampler,
+        strongly_entangling_layers=params["strongly_entangling_layers"],
+        dropout=params["dropout"],
+        target_dim_digital=params["target_dim_digital"],
+        weights_path=search_space.weights_path,
+        epochs=search_space.epochs,
+        batch_size=params["batch_size"],
+        learning_rate=params["learning_rate"],
+        loss_fn=params["loss_fn"],
         neg_per_pos_sample=params["neg_per_pos_sample"],
+        negative_sampler=BernoulliNegativeSampler,
+        look_up_file=look_up_file,
         embedding_model_name=params["embedding_model_name"],
         dimensionality_reduction_model=params["dimensionality_reduction_model"],
     )
+
 
     trainer = QuantumTraining(config)
     best_intermediate_value = 2

@@ -1,0 +1,52 @@
+# Model parameters
+experiment_name: "example"
+model: "scaled_additive_quantum"
+#  "additive_quantum"
+#    - "stacking_baseline"
+#    - "stacking_quantum"
+#    - "additive_baseline"
+#    - "nlm_join_baseline"
+#    - "nlm_join_quantum"
+
+init_weights_equally: False
+percentage_subject_predicate: 0.5
+
+strongly_entangling_layers_low: 1
+strongly_entangling_layers_high: 1
+
+dropout_low: 0.0
+dropout_high: 0.2
+target_dim_digital_low: 4
+target_dim_digital_high: 4
+
+#Trianing parameters
+epochs: 150
+
+batch_size_low: 7
+batch_size_high: 11
+
+learning_rate_low: 0.0001
+learning_rate_high: 0.1
+
+loss_fn:
+#  - "mean_squared_error"
+  - "binary_cross_entropy_loss"
+
+
+neg_per_pos_sample_low: 1
+neg_per_pos_sample_high: 1
+
+
+# Embedding parameters
+dimensionality_reduction_models: ["PCA", "UMAP"]
+embedding_model_names:
+#  - "distilbert-base-uncased"
+#  - "bert-base-uncased"
+#  - "paraphrase-MiniLM-L6-v2"
+  - "all-MiniLM-L6-v2"
+#  - "all-mpnet-base-v2"
+
+data_set_name: "fb15k237"
+out_put_folder: ""
+custom_look_up_folder: "custom_look_up"
+mid_file: "look_up_files/fb15k_alpha_num_2_description.json"

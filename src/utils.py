@@ -1,16 +1,18 @@
-from typing import List, Mapping, Tuple
+import json
+import os
 
-import numpy as np
+def read_json(file_path):
+    with open(file_path, "r") as j:
+        return json.loads(j.read())
 
-
-def create_entity_lookup_table(
-    entities: np.ndarray,
-) -> Tuple[Mapping[str, int], Mapping[int, str]]:
-    """This is for mapping between the fb15k237 entities (e.g. "music/performance_role" to integers.
-    The integers are used for negative sampling with pykeen."""
-    unique_entities = np.unique(entities)
-    ent_2_id_map = {
-        str(unique_entities[idx]): idx for idx in range(unique_entities.shape[0])
-    }
-    id_2_ent_map = {idx: entity for entity, idx in ent_2_id_map.items()}
-    return ent_2_id_map, id_2_ent_map
+def generate_output_path(search_space, model_name, method, target_dim):
+    dir = os.path.join(
+        search_space.out_put_folder,
+        search_space.custom_look_up_folder
+    )
+    os.makedirs(dir, exist_ok=True)
+    path = os.path.join(
+        dir,
+        f"{model_name}_reduced_embeddings_{method}_{target_dim}d.json",
+    )
+    return path

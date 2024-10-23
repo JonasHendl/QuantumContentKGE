@@ -6,9 +6,10 @@ import joblib
 import numpy as np
 import optuna
 import yaml
+import os
 
 from src.dataclasses import SearchSpace
-from src.preprocessing import create_datasets
+from src.preprocessing import CreateFB15KLookupTable
 from src.quantum_training import objective
 
 
@@ -24,22 +25,26 @@ def save_model_if_best(study, trial):
         weights = trial.user_attrs["weights"]
         training_config = trial.user_attrs["training_config"]
         # save config as yaml
-        with open("best_training_config.yaml", "w") as f:
+        with open(os.path.join(output_dir, "best_training_config.yaml"), "w") as f:
             yaml.dump(training_config, f)
-        np.save("best_weights.npy", weights)
+        np.save(os.path.join(output_dir, "best_weights.npy"), weights)
 
 
 jax.config.update("jax_enable_x64", True)
-search_space_path = "..\\experiments\\example\\search_space.yaml"
+search_space_path = os.path.join("./search_space.yaml")
 search_space = load_search_space(search_space_path)
-create_datasets(search_space)
+study_name = search_space.experiment_name
 
-study_name = "first_hpo_run_test"  # Unique identifier of the study.
-storage_name = "sqlite:///{}.db".format(study_name)
+output_dir = os.path.join("outputs", study_name)
+search_space.out_put_folder = output_dir
+os.makedirs(output_dir, exist_ok=True)
+CreateFB15KLookupTable(search_space).run_all()
+
+storage_name = os.path.join(output_dir, "{}.db".format(study_name))
 study = optuna.create_study(
     direction="minimize",
     pruner=optuna.pruners.HyperbandPruner(),
-    storage=storage_name,
+    storage="sqlite:///{}".format(storage_name),
     study_name=study_name,
     load_if_exists=True,
 )
@@ -49,5 +54,5 @@ study.optimize(
     n_trials=400,
     callbacks=[save_model_if_best],
 )
-joblib.dump(study, "study.pkl")
+joblib.dump(study, os.path.join(output_dir, "study.pkl"))
 logging.info(f"Best trial: {study.best_trial.params}")
