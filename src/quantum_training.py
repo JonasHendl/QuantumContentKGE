@@ -1,12 +1,10 @@
 import logging
-import os
 
 import jax
 import jax.numpy as jnp
 import numpy as np
 import optax
 import optuna
-from PIL.TiffTags import lookup
 
 from src.dataclasses import TrainingConfig
 from src.quantum_circuit import QuantumSimulation
