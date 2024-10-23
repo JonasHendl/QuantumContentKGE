@@ -28,6 +28,7 @@ optax = "^0.2.2"
 tensorboard = "^2.17.1"
 optuna = "^4.0.0"
 optuna-dashboard = "^0.16.2"
+numpy = "1.26.4"
 mysql-connector-python = "^9.0.0"
 
 

@@ -1,18 +1,37 @@
+
+
+
+'''
 from typing import List, Mapping, Tuple
+import numpy as np
+
+
+def create_entity_lookup_table(
+    entities: np.ndarray,
+) -> Tuple[Mapping[str, int], Mapping[int, str]]:
+    """This is for mapping between the fb15k237 entities (e.g. "music/performance_role" to integers.
+    The integers are used for negative sampling with pykeen."""
+    unique_entities = np.unique(entities)
+    ent_2_id_map = {
+        str(unique_entities[idx]): idx for idx in range(unique_entities.shape[0])
+    }
+    id_2_ent_map = {idx: entity for entity, idx in ent_2_id_map.items()}
+    return ent_2_id_map, id_2_ent_map
+
+from typing import List, Mapping, Tuple
+
 import numpy as np
 import pandas as pd
 import torch
 from pykeen.sampling import NegativeSampler
 
 from src.utils import create_entity_lookup_table
-
-
 class CustomNegativeSampling:
     def __init__(self, data: pd.DataFrame, negative_sampler: NegativeSampler):
         self.negative_sampler = negative_sampler
-        self.ent_id, self.id_ent = create_entity_lookup_table(data)
+        self.ent_id, self.id_ent = create_entity_lookup_table(data)'''
 
-    def _corrupt_batch(
+'''    def _corrupt_batch(
         self, array: np.ndarray, neg_per_pos_sample: int
     ) -> torch.Tensor:
         array = torch.tensor(array, dtype=torch.long)
@@ -30,4 +49,4 @@ class CustomNegativeSampling:
         id_array = map_to_id(data)
         negative_samples = self._corrupt_batch(id_array, neg_per_pos_sample)
         negative_samples = map_to_ent(negative_samples)
-        return negative_samples
+        return negative_samples'''

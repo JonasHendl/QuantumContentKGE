@@ -1,59 +1,60 @@
 from typing import Any, Optional
-
 from pydantic import BaseModel
 
 
+class AggregationConfig(BaseModel):
+    percentage_subject_predicate: float
+
+
 class TrainingConfig(BaseModel):
-    target_dim_digital: int
-    strongly_entangling_layers: int
-    dropout: float
-    batch_size: int
-    learning_rate: float
-    epochs: int
-    train_path: str
-    val_path: str
-    loss_fn: str
-    model: str
+    model: str #
+    init_weights_equally: bool #
+    percentage_subject_predicate: float #
+    strongly_entangling_layers: int #
+    dropout: float #
+    target_dim_digital: int #
+    weights_path: Optional[str] = None #???
 
+    epochs: int #
+    batch_size: int #
+    learning_rate: float #
+    loss_fn: str #
 
-class KnowledgeGraph(BaseModel):
-    head: Any
-    relation: Any
-    tail: Any
+    neg_per_pos_sample: int #
+    negative_sampler: Any #
 
-
-class PreprocessingConfig(BaseModel):
-    target_dim_digital: int
-    embedding_model_type: str = "sentence_transformer"
-    embedding_model_name: str = "paraphrase-MiniLM-L6-v2"
-    dimensionality_reduction_model: str = "PCA"
-    neg_per_pos_sample: int
-    kg: str
-    kg_folder: str
-    data_folder: str
-    sample_size: Optional[int] = None
+    look_up_file: str #
 
 
 class SearchSpace(BaseModel):
-    target_dim_digital_low: int
-    target_dim_digital_high: int
+    experiment_name: str
+    model: str
+    init_weights_equally: bool
+    percentage_subject_predicate: float
     strongly_entangling_layers_low: int
     strongly_entangling_layers_high: int
     dropout_low: float
     dropout_high: float
+    target_dim_digital_low: int
+    target_dim_digital_high: int
+
+    epochs: int
     batch_size_low: int
     batch_size_high: int
     learning_rate_low: float
     learning_rate_high: float
-    epochs: int
-    neg_per_pos_sample: int
-    embedding_model_type: str
-    embedding_model_name: str
-    dimensionality_reduction_model: str
-    kg: str
-    data_folder: str
-    kg_folder: str
-    neg_per_pos_sample: int
     loss_fn: list
-    model: str
+
+    neg_per_pos_sample_low: int
+    neg_per_pos_sample_high: int
+
+    dimensionality_reduction_models: list
+    embedding_model_names: list
+
+    data_set_name: str
+    out_put_folder: str
+    custom_look_up_folder: str
+    mid_file: str
+    weights_path: Optional[str] = None
+
     sample_size: Optional[int] = None
