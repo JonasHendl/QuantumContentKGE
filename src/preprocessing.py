@@ -14,6 +14,7 @@ from tqdm import tqdm
 from pykeen.datasets import get_dataset
 
 from src.utils import read_json, generate_output_path
+
 logging.basicConfig(level=logging.INFO)
 
 EMBEDDING_MODEL_LOOKUP = {
@@ -41,8 +42,6 @@ MODEL_TYPE_LOOKUP.update(
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
-
-
 def get_unique_entities_ids(triples: np.ndarray) -> np.ndarray:
     """Returns the IDS of the unique entities in the dataset."""
     heads = triples[:, 0]
@@ -54,14 +53,15 @@ def get_unique_relations_ids(triples: np.ndarray) -> np.ndarray:
     """Returns the IDS of the unique relations in the dataset."""
     return np.unique(triples[:, 1])
 
+
 def get_all_triples(dataset):
     train_triples = dataset.training.mapped_triples
     validation_triples = dataset.validation.mapped_triples
     test_triples = dataset.testing.mapped_triples
     return np.concatenate([train_triples, validation_triples, test_triples])
 
-def get_ent_id_nld_map(dataset, mid_to_id, nld_key=("label", "description")
-):
+
+def get_ent_id_nld_map(dataset, mid_to_id, nld_key=("label", "description")):
     """Returns a mapping of entity to their natural language descriptions. For example: 001: '/award/award_category/category_of'"""
     ent_id_to_nld = {}
     missing_ents = []
@@ -78,11 +78,13 @@ def get_ent_id_nld_map(dataset, mid_to_id, nld_key=("label", "description")
     print(f"Missing entities: {missing_ents}")
     return ent_id_to_nld
 
+
 def get_rel_id_nld_map(dataset):
     """Returns a mapping of entity or relation IDs to their natural language descriptions.
     For example: 001: '/award/award_category/category_of'"""
     id_to_relation = {v: k for k, v in dataset.relation_to_id.items()}
     return id_to_relation
+
 
 def get_rel_or_entity_id_nld_map(dataset, mid_to_nld, _is_relations: bool):
     if _is_relations:
@@ -120,7 +122,6 @@ class CreateFB15KLookupTable:
         self.embedding_models = config.embedding_model_names
         self.dimensionality_reduction_models = config.dimensionality_reduction_models
         self.embedding_model_dicts = self._initialize_embedding_models()
-
 
     def _initialize_embedding_models(self):
         embedding_model_dicts = {}
@@ -217,7 +218,8 @@ class CreateFB15KLookupTable:
             target_dim = 2**target_dim
             for method in self.dimensionality_reduction_models:
 
-                output_path = generate_output_path(self.search_space_config, model_name, method, target_dim
+                output_path = generate_output_path(
+                    self.search_space_config, model_name, method, target_dim
                 )
                 if os.path.exists(output_path):
                     logging.info(f"Skipping already existing file: {output_path}")
@@ -234,9 +236,7 @@ class CreateFB15KLookupTable:
                     output_path, id_to_reduced_embed, target_dim
                 )
 
-    def save_reduced_embeddings(
-        self, output_path, id_to_reduced_embed, model_name
-    ):
+    def save_reduced_embeddings(self, output_path, id_to_reduced_embed, model_name):
         """Save reduced embeddings as JSON."""
 
         with open(output_path, "w") as outfile:

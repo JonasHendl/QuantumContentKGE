@@ -3,7 +3,6 @@ from functools import partial
 import os
 
 
-
 import jax
 import jax.numpy as jnp
 import pennylane as qml
@@ -19,20 +18,29 @@ from src.dataclasses import AggregationConfig
 
 def additive_aggregation(inputs, config: AggregationConfig = None):
     # inputs: [batch_size, n, embedding_dim]
-    subject_predicate = jnp.add(inputs[:, 0, :], inputs[:, 1, :])  # [batch_size, embedding_dim]
+    subject_predicate = jnp.add(
+        inputs[:, 0, :], inputs[:, 1, :]
+    )  # [batch_size, embedding_dim]
     object_ = inputs[:, -1, :]  # [batch_size, embedding_dim]
     return subject_predicate, object_
 
 
 def no_aggregation(inputs, config: AggregationConfig = None):
     # inputs: [batch_size, n, embedding_dim]
-    return inputs[:, 0, :], inputs[:, 2, :]  # [batch_size, embedding_dim], [batch_size, embedding_dim]
+    return (
+        inputs[:, 0, :],
+        inputs[:, 2, :],
+    )  # [batch_size, embedding_dim], [batch_size, embedding_dim]
 
 
 def stacking_aggregation(inputs, config: AggregationConfig = None):
     # inputs: [batch_size, n, embedding_dim]
-    subject_predicate = jnp.concatenate((inputs[:, 1, :], inputs[:, 0, :]), axis=1)  # [batch_size, 2 * embedding_dim]
-    object_predicate = jnp.concatenate((inputs[:, 1, :], inputs[:, 2, :]), axis=1)  # [batch_size, 2 * embedding_dim]
+    subject_predicate = jnp.concatenate(
+        (inputs[:, 1, :], inputs[:, 0, :]), axis=1
+    )  # [batch_size, 2 * embedding_dim]
+    object_predicate = jnp.concatenate(
+        (inputs[:, 1, :], inputs[:, 2, :]), axis=1
+    )  # [batch_size, 2 * embedding_dim]
     return subject_predicate, object_predicate
 
 
@@ -40,7 +48,9 @@ def scaled_additive_aggregation(inputs, config: AggregationConfig):
     # inputs: [batch_size, n, embedding_dim]
     scaled_input_0 = config.percentage_subject_predicate * inputs[:, 0, :]
     scaled_input_1 = (1 - config.percentage_subject_predicate) * inputs[:, 1, :]
-    subject_predicate = jnp.add(scaled_input_0, scaled_input_1)  # [batch_size, embedding_dim]
+    subject_predicate = jnp.add(
+        scaled_input_0, scaled_input_1
+    )  # [batch_size, embedding_dim]
     object_ = inputs[:, -1, :]  # [batch_size, embedding_dim]
     return subject_predicate, object_
 

@@ -14,6 +14,7 @@ from pykeen.sampling import BernoulliNegativeSampler
 
 from src.utils import generate_output_path, read_json
 
+
 def mean_squared_error(prediction, ground_truth):
     return jnp.mean((prediction - ground_truth) ** (2 * 1))
 
@@ -190,7 +191,12 @@ def suggest_hyperparameters(trial, search_space):
 
 def objective(trial, search_space):
     params = suggest_hyperparameters(trial, search_space)
-    look_up_file = generate_output_path(search_space, params["embedding_model_name"], params["dimensionality_reduction_model"], params["target_dim_digital"])
+    look_up_file = generate_output_path(
+        search_space,
+        params["embedding_model_name"],
+        params["dimensionality_reduction_model"],
+        params["target_dim_digital"],
+    )
     config = TrainingConfig(
         model=search_space.model,
         init_weights_equally=search_space.init_weights_equally,
@@ -209,7 +215,6 @@ def objective(trial, search_space):
         embedding_model_name=params["embedding_model_name"],
         dimensionality_reduction_model=params["dimensionality_reduction_model"],
     )
-
 
     trainer = QuantumTraining(config)
     best_intermediate_value = 2
