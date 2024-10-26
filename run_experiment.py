@@ -1,33 +1,18 @@
 import logging
 from functools import partial
-
+from src.utils import load_search_space, save_model_if_best
 import jax
 import joblib
-import numpy as np
 import optuna
-import yaml
+
 import os
 
-from src.dataclasses import SearchSpace
+
 from src.preprocessing import CreateFB15KLookupTable
 from src.quantum_training import objective
 
 
-def load_search_space(config_file):
-    with open(config_file, "r") as f:
-        return SearchSpace(**yaml.safe_load(f))
 
-
-def save_model_if_best(study, trial):
-    # Check if the current trial is the best
-    if study.best_trial.number == trial.number:
-        # Save the model weights
-        weights = trial.user_attrs["weights"]
-        training_config = trial.user_attrs["training_config"]
-        # save config as yaml
-        with open(os.path.join(output_dir, "best_training_config.yaml"), "w") as f:
-            yaml.dump(training_config, f)
-        np.save(os.path.join(output_dir, "best_weights.npy"), weights)
 
 
 jax.config.update("jax_enable_x64", True)
@@ -48,7 +33,7 @@ study = optuna.create_study(
     study_name=study_name,
     load_if_exists=True,
 )
-
+save_model_if_best_path = partial(save_model_if_best, output_dir)
 study.optimize(
     partial(objective, search_space=search_space),
     n_trials=400,

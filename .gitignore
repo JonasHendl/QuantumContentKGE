@@ -8,3 +8,4 @@ src/__pycache__/
 *.db
 notebooks/runs/
 *.pkl
+/outputs/

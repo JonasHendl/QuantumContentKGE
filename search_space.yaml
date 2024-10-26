@@ -16,8 +16,8 @@ strongly_entangling_layers_high: 1
 
 dropout_low: 0.0
 dropout_high: 0.2
-target_dim_digital_low: 4
-target_dim_digital_high: 4
+target_dim_digital_low: 2
+target_dim_digital_high: 3
 
 #Trianing parameters
 epochs: 150

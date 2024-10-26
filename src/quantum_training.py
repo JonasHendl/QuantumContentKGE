@@ -38,7 +38,7 @@ loss_fns = {
 
 def eval_epoch(epoch, max_epoch):
     if epoch == 0:
-        return True
+        return False
     if epoch == max_epoch:
         return True
     return epoch % 50 == 0
