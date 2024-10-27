@@ -8,11 +8,8 @@ import optuna
 import os
 
 
-from src.preprocessing import CreateFB15KLookupTable
+from src.preprocessing import CreateEmbeddingLookupTable
 from src.quantum_training import objective
-
-
-
 
 
 jax.config.update("jax_enable_x64", True)
@@ -23,7 +20,7 @@ study_name = search_space.experiment_name
 output_dir = os.path.join("outputs", study_name)
 search_space.out_put_folder = output_dir
 os.makedirs(output_dir, exist_ok=True)
-CreateFB15KLookupTable(search_space).run_all()
+CreateEmbeddingLookupTable(search_space).run()
 
 storage_name = os.path.join(output_dir, "{}.db".format(study_name))
 study = optuna.create_study(

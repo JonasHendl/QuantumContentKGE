@@ -2,56 +2,41 @@ import logging
 from functools import partial
 import os
 
-
 import jax
 import jax.numpy as jnp
 import pennylane as qml
 from jax import vmap
 from jaxlib.xla_extension import ArrayImpl
-from pennylane import (  # Depending on which you use the plot looks different
+from pennylane import (
     AmplitudeEmbedding,
     MottonenStatePreparation,
 )
 from pennylane.measurements import ProbabilityMP
 from src.dataclasses import AggregationConfig
+from src.utils import read_json
 
 
 def additive_aggregation(inputs, config: AggregationConfig = None):
-    # inputs: [batch_size, n, embedding_dim]
-    subject_predicate = jnp.add(
-        inputs[:, 0, :], inputs[:, 1, :]
-    )  # [batch_size, embedding_dim]
-    object_ = inputs[:, -1, :]  # [batch_size, embedding_dim]
+    subject_predicate = jnp.add(inputs[:, 0, :], inputs[:, 1, :])
+    object_ = inputs[:, -1, :]
     return subject_predicate, object_
 
 
 def no_aggregation(inputs, config: AggregationConfig = None):
-    # inputs: [batch_size, n, embedding_dim]
-    return (
-        inputs[:, 0, :],
-        inputs[:, 2, :],
-    )  # [batch_size, embedding_dim], [batch_size, embedding_dim]
+    return inputs[:, 0, :], inputs[:, 2, :]
 
 
 def stacking_aggregation(inputs, config: AggregationConfig = None):
-    # inputs: [batch_size, n, embedding_dim]
-    subject_predicate = jnp.concatenate(
-        (inputs[:, 1, :], inputs[:, 0, :]), axis=1
-    )  # [batch_size, 2 * embedding_dim]
-    object_predicate = jnp.concatenate(
-        (inputs[:, 1, :], inputs[:, 2, :]), axis=1
-    )  # [batch_size, 2 * embedding_dim]
+    subject_predicate = jnp.concatenate((inputs[:, 1, :], inputs[:, 0, :]), axis=1)
+    object_predicate = jnp.concatenate((inputs[:, 1, :], inputs[:, 2, :]), axis=1)
     return subject_predicate, object_predicate
 
 
 def scaled_additive_aggregation(inputs, config: AggregationConfig):
-    # inputs: [batch_size, n, embedding_dim]
     scaled_input_0 = config.percentage_subject_predicate * inputs[:, 0, :]
     scaled_input_1 = (1 - config.percentage_subject_predicate) * inputs[:, 1, :]
-    subject_predicate = jnp.add(
-        scaled_input_0, scaled_input_1
-    )  # [batch_size, embedding_dim]
-    object_ = inputs[:, -1, :]  # [batch_size, embedding_dim]
+    subject_predicate = jnp.add(scaled_input_0, scaled_input_1)
+    object_ = inputs[:, -1, :]
     return subject_predicate, object_
 
 
@@ -64,12 +49,11 @@ aggregation_fns = {
 
 
 def calc_prob_spo(probs):
-    probabilities_zero_state = probs[:, 0]
-    return 2 * probabilities_zero_state - jnp.ones(probabilities_zero_state.shape)
+    return 2 * probs[:, 0] - 1
 
 
 def strongly_entangling_block(features, weights, max_wire):
-    features = jax.nn.standardize(features)
+    features = (features - jnp.mean(features)) / jnp.std(features)
     MottonenStatePreparation(features, wires=range(1, max_wire + 1))
     qml.StronglyEntanglingLayers(weights, wires=range(1, max_wire + 1))
 
@@ -82,7 +66,7 @@ def control(block, features, weights, max_wire, condition=True, ancilla_qubit=[0
     )()
 
 
-dev = qml.device("default.qubit", wires=[*range(0, 8 + 1)])
+dev = qml.device("default.qubit", wires=[*range(0, 9)])
 
 
 @partial(jax.jit, static_argnames=["max_wire"])
@@ -104,22 +88,49 @@ def circuit(inputs, weights, max_wire, dropout=0.0) -> ProbabilityMP:
     return qml.probs(wires=[0])
 
 
-def _dropout(weights, rate=0.1):
+def _dropout(weights, rate=0.1, key=0):
     bernoulli_mean = 1 - rate
     mask = jax.random.bernoulli(
-        jax.random.PRNGKey(0), p=bernoulli_mean, shape=weights.shape
+        jax.random.PRNGKey(key), p=bernoulli_mean, shape=weights.shape
     )
     return weights * mask
 
+def _get_embeddings_rel(inputs, map_fn):
+    vmap_over_batch = jax.vmap(map_fn, in_axes=0)
+    return vmap_over_batch(inputs)
+
+def _get_embeddings_ent(inputs, map_fn):
+    vmap_over_n = jax.vmap(map_fn, in_axes=0)
+    vmap_over_batch = jax.vmap(vmap_over_n, in_axes=0)
+    return vmap_over_batch(inputs)
+
+def _map_id_to_embedding(input_id, sorted_ids, sorted_embeddings):
+    idx = jnp.searchsorted(sorted_ids, input_id, side="left")
+    idx = jnp.where(idx < len(sorted_ids), idx, len(sorted_ids) - 1)
+    matched_id = sorted_ids[idx]
+    embedding = jnp.where(
+        matched_id == input_id,
+        sorted_embeddings[idx],
+        jnp.zeros_like(sorted_embeddings[0]),
+    )
+    return embedding
+
+def _sort_embeddings(id_to_embedding):
+    ids = jnp.array([int(k) for k in id_to_embedding.keys()])
+    embeddings = jnp.array(list(id_to_embedding.values()))
+    sorted_indices = jnp.argsort(ids)
+    return ids[sorted_indices], embeddings[sorted_indices]
 
 class QuantumSimulation:
+
     def __init__(
-        self, config, target_dim_digital: int, id_to_embedding: dict[int, list[float]]
+        self, config, target_dim_digital: int, look_up_file: dict[str, str]
     ) -> None:
         self.model = config.model
-        self.id_to_embedding = id_to_embedding
+        self.id_to_entity = read_json(look_up_file["entity"])
+        self.id_to_relation = read_json(look_up_file["relation"])
 
-        self.aggregation_fn = aggregation_fns[self.model]
+        self.aggregation_fn = aggregation_fns.get(self.model, no_aggregation)
         self.aggregation_config = AggregationConfig(
             percentage_subject_predicate=config.percentage_subject_predicate
         )
@@ -128,70 +139,66 @@ class QuantumSimulation:
         logging.info(
             f"number of qubits w/o ancilla: {self.max_wire}, Target dim: {target_dim_digital}"
         )
-        if config.weights_path is not None:
-            self.weights = jnp.load(config.weights_path)
-        else:
-            n_layers = config.strongly_entangling_layers
-            shape = qml.StronglyEntanglingLayers.shape(
-                n_layers=n_layers, n_wires=self.max_wire
-            )
-            head_weights = jax.random.normal(jax.random.PRNGKey(0), shape)
-            if config.init_weights_equally:
-                tail_weights = head_weights
-            else:
-                tail_weights = jax.random.normal(jax.random.PRNGKey(1), shape)
-            self.weights = jnp.concatenate((head_weights, tail_weights))
+        self.weights = self._initialize_weights(config)
 
-        # Convert the id_to_embedding dictionary to JAX arrays
-        self.ids = jnp.array([int(k) for k in self.id_to_embedding.keys()])
-        self.embeddings = jnp.array(list(self.id_to_embedding.values()))
+        self.sorted_ids, self.sorted_embeddings = _sort_embeddings(
+            self.id_to_entity
+        )
+        self.sorted_relation_ids, self.sorted_relation_embeddings = (
+            _sort_embeddings(self.id_to_relation)
+        )
 
-        # Sort IDs and embeddings for efficient lookup
-        sorted_indices = jnp.argsort(self.ids)
-        self.sorted_ids = self.ids[sorted_indices]
-        self.sorted_embeddings = self.embeddings[sorted_indices]
-
-        # Create a partial mapping function with sorted IDs and embeddings
-        self.map_id_to_embedding = partial(
-            self._map_id_to_embedding,
+        self.map_entity_id_to_embedding = partial(
+            _map_id_to_embedding,
             sorted_ids=self.sorted_ids,
             sorted_embeddings=self.sorted_embeddings,
         )
-
-    @staticmethod
-    def _map_id_to_embedding(input_id, sorted_ids, sorted_embeddings):
-        idx = jnp.searchsorted(sorted_ids, input_id, side="left")
-        idx = jnp.where(idx < len(sorted_ids), idx, len(sorted_ids) - 1)
-        matched_id = sorted_ids[idx]
-        embedding = jnp.where(
-            matched_id == input_id,
-            sorted_embeddings[idx],
-            jnp.zeros_like(sorted_embeddings[0]),
+        self.map_relation_id_to_embedding = partial(
+            _map_id_to_embedding,
+            sorted_ids=self.sorted_relation_ids,
+            sorted_embeddings=self.sorted_relation_embeddings,
         )
-        return embedding
+
+    def _initialize_weights(self, config):
+        if config.weights_path is not None:
+            return jnp.load(config.weights_path)
+        n_layers = config.strongly_entangling_layers
+        shape = qml.StronglyEntanglingLayers.shape(
+            n_layers=n_layers, n_wires=self.max_wire
+        )
+        head_weights = jax.random.normal(jax.random.PRNGKey(0), shape)
+        if config.init_weights_equally:
+            tail_weights = head_weights
+        else:
+            tail_weights = jax.random.normal(jax.random.PRNGKey(1), shape)
+        return jnp.concatenate((head_weights, tail_weights))
 
     def forward(self, inputs: ArrayImpl, weights, dropout=0.0):
-        # inputs: [batch_size, n], where n is 3 or 4
-        # Map IDs to embeddings
-        # Vectorize the mapping function over 'n' and 'batch_size' dimensions
-        vmap_over_n = jax.vmap(self.map_id_to_embedding, in_axes=0)
-        vmap_over_batch = jax.vmap(vmap_over_n, in_axes=0)
-        inputs_embeddings = vmap_over_batch(inputs)  # [batch_size, n, embedding_dim]
+        inputs_embeddings = _get_embeddings_ent(
+            inputs[:, [0, 2]], self.map_entity_id_to_embedding
+        )
+        relation_embeddings = _get_embeddings_rel(
+            inputs[:, 1], self.map_relation_id_to_embedding
+        )
 
-        # Perform aggregation on embeddings
+        inputs_embeddings = jnp.concatenate(
+            (
+                inputs_embeddings[:, :1, :],
+                relation_embeddings[:, None, :],
+                inputs_embeddings[:, 1:, :],
+            ),
+            axis=1,
+        )
+
         subject_predicate, object_ = self.aggregation_fn(
             inputs_embeddings, config=self.aggregation_config
         )
 
-        # Stack the aggregated inputs for the circuit
-        # For the circuit, inputs should be [batch_size, 2, embedding_dim]
         aggregated_inputs = jnp.stack((subject_predicate, object_), axis=1)
 
-        # Expand the circuit over the batch dimension
         expanded_circuit = vmap(circuit, in_axes=(0, None, None, None))
         probs = expanded_circuit(aggregated_inputs, weights, self.max_wire, dropout)
-        prob_spo = calc_prob_spo(probs)
-        return prob_spo
+        return calc_prob_spo(probs)
 
     """def draw_circuit(self) -> None:
             jax.config.update("jax_enable_x64", True)

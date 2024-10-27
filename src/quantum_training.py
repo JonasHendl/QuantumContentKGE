@@ -12,7 +12,7 @@ from src.rank_based_evaluator import rank_eval_pipeline
 from pykeen.datasets import get_dataset
 from pykeen.sampling import BernoulliNegativeSampler
 
-from src.utils import generate_output_path, read_json
+from src.utils import generate_output_path
 
 
 def mean_squared_error(prediction, ground_truth):
@@ -84,7 +84,7 @@ class QuantumTraining:
         self.model = QuantumSimulation(
             config,
             target_dim_digital,
-            id_to_embedding=read_json(config.look_up_file),
+            look_up_file=config.look_up_file,
         )
 
         self.optimizer = optax.adam(config.learning_rate)
@@ -92,7 +92,7 @@ class QuantumTraining:
         self.cost_fn = loss_fns[config.loss_fn]
         self.config = config
 
-        dataset = get_dataset(dataset="fb15k237")
+        dataset = get_dataset(dataset=config.data_set_name)
         self.kg = dataset
         self.train_data = dataset.training.mapped_triples
         self.valid_data = dataset.validation.mapped_triples
@@ -191,12 +191,22 @@ def suggest_hyperparameters(trial, search_space):
 
 def objective(trial, search_space):
     params = suggest_hyperparameters(trial, search_space)
-    look_up_file = generate_output_path(
-        search_space,
-        params["embedding_model_name"],
-        params["dimensionality_reduction_model"],
-        params["target_dim_digital"],
-    )
+    look_up_file = {
+        "entity": generate_output_path(
+            search_space,
+            params["embedding_model_name"],
+            params["dimensionality_reduction_model"],
+            params["target_dim_digital"],
+            _is_relation=False,
+        ),
+        "relation": generate_output_path(
+            search_space,
+            params["embedding_model_name"],
+            params["dimensionality_reduction_model"],
+            params["target_dim_digital"],
+            _is_relation=True,
+        ),
+    }
     config = TrainingConfig(
         model=search_space.model,
         init_weights_equally=search_space.init_weights_equally,
@@ -214,10 +224,12 @@ def objective(trial, search_space):
         look_up_file=look_up_file,
         embedding_model_name=params["embedding_model_name"],
         dimensionality_reduction_model=params["dimensionality_reduction_model"],
+        data_set_name=search_space.data_set_name,
     )
 
     trainer = QuantumTraining(config)
     best_intermediate_value = 2
+    metrics = trainer.report_rank_based_metrics(trial)
     for epoch in range(trainer.config.epochs):
         trainer.train_epoch(epoch, trial)
         if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
