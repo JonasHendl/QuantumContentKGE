@@ -7,23 +7,24 @@ class AggregationConfig(BaseModel):
 
 
 class TrainingConfig(BaseModel):
-    model: str #
-    init_weights_equally: bool #
-    percentage_subject_predicate: float #
-    strongly_entangling_layers: int #
-    dropout: float #
-    target_dim_digital: int #
-    weights_path: Optional[str] = None #???
+    model: str
+    init_weights_equally: bool
+    percentage_subject_predicate: float
+    strongly_entangling_layers: int
+    dropout: float
+    target_dim_digital: int
+    weights_path: Optional[str] = None  # ???
 
-    epochs: int #
-    batch_size: int #
-    learning_rate: float #
-    loss_fn: str #
+    epochs: int
+    batch_size: int
+    learning_rate: float
+    loss_fn: str
 
-    neg_per_pos_sample: int #
-    negative_sampler: Any #
+    neg_per_pos_sample: int
+    negative_sampler: Any
 
-    look_up_file: str #
+    look_up_file: dict[str, str]
+    data_set_name: str
 
 
 class SearchSpace(BaseModel):
@@ -51,10 +52,10 @@ class SearchSpace(BaseModel):
     dimensionality_reduction_models: list
     embedding_model_names: list
 
+    nld_keys: list
     data_set_name: str
     out_put_folder: str
     custom_look_up_folder: str
-    mid_file: str
     weights_path: Optional[str] = None
 
     sample_size: Optional[int] = None
