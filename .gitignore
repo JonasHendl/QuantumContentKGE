@@ -9,4 +9,6 @@ src/__pycache__/
 notebooks/runs/
 *.pkl
 /outputs/
+.idea/misc.xml
+.idea/qnlp.iml
 validate_number_triples.ipynb

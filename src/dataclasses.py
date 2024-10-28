@@ -59,3 +59,4 @@ class SearchSpace(BaseModel):
     weights_path: Optional[str] = None
 
     sample_size: Optional[int] = None
+    n_trials: int

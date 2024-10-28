@@ -52,3 +52,4 @@ nld_keys:
 data_set_name: "wn18rr"
 out_put_folder: ""
 custom_look_up_folder: "custom_look_up"
+n_trials: 4

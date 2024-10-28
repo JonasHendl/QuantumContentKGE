@@ -15,7 +15,7 @@ from src.quantum_training import objective
 jax.config.update("jax_enable_x64", True)
 search_space_path = os.path.join("./search_space.yaml")
 search_space = load_search_space(search_space_path)
-study_name = search_space.experiment_name
+study_name = search_space.experipoment_name
 
 output_dir = os.path.join("outputs", study_name)
 search_space.out_put_folder = output_dir
@@ -33,7 +33,7 @@ study = optuna.create_study(
 save_model_if_best_path = partial(save_model_if_best, output_dir)
 study.optimize(
     partial(objective, search_space=search_space),
-    n_trials=400,
+    n_trials=search_space.n_trials,
     callbacks=[save_model_if_best],
 )
 joblib.dump(study, os.path.join(output_dir, "study.pkl"))
