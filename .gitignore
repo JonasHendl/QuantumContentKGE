@@ -9,3 +9,4 @@ src/__pycache__/
 notebooks/runs/
 *.pkl
 /outputs/
+test.ipynb
