@@ -76,14 +76,13 @@ def generate_batches(data, batch_size):
 class QuantumTraining:
 
     def __init__(self, config: TrainingConfig):
-
         target_dim_digital = config.target_dim_digital
         if config.model == "stacking_quantum":
-            target_dim_digital = config.target_dim_digital * 2
+            target_dim_digital = config.target_dim_digital * 2 # TODO: move to run_experiment so tracking is correct
 
         self.model = QuantumSimulation(
             config,
-            target_dim_digital,
+            config.target_dim_digital,
             look_up_file=config.look_up_file,
         )
 
@@ -225,11 +224,11 @@ def objective(trial, search_space):
         embedding_model_name=params["embedding_model_name"],
         dimensionality_reduction_model=params["dimensionality_reduction_model"],
         data_set_name=search_space.data_set_name,
+        base_line=search_space.base_line,
     )
 
     trainer = QuantumTraining(config)
     best_intermediate_value = 2
-    metrics = trainer.report_rank_based_metrics(trial)
     for epoch in range(trainer.config.epochs):
         trainer.train_epoch(epoch, trial)
         if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):

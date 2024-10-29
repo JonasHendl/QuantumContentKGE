@@ -1,10 +1,11 @@
 import logging
 from functools import partial
+
 from src.utils import load_search_space, save_model_if_best
 import jax
 import joblib
 import optuna
-
+from datetime import datetime
 import os
 
 
@@ -15,14 +16,14 @@ from src.quantum_training import objective
 jax.config.update("jax_enable_x64", True)
 search_space_path = os.path.join("./search_space.yaml")
 search_space = load_search_space(search_space_path)
-study_name = search_space.experipoment_name
+_timestamp = datetime.now().strftime("%d_%H_%S")
+study_name = f"{search_space.experiment_name}_{_timestamp}"
 
 output_dir = os.path.join("outputs", study_name)
 search_space.out_put_folder = output_dir
 os.makedirs(output_dir, exist_ok=True)
 CreateEmbeddingLookupTable(search_space).run()
-
-storage_name = os.path.join(output_dir, "{}.db".format(study_name))
+storage_name = os.path.join(output_dir, f"{study_name}.db")
 study = optuna.create_study(
     direction="minimize",
     pruner=optuna.pruners.HyperbandPruner(),

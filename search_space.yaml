@@ -1,9 +1,10 @@
 # Model parameters
 experiment_name: "example"
-model: "scaled_additive_quantum"
+model: "additive_baseline"
+# "scaled_additive_quantum"
 #  "additive_quantum"
 #    - "stacking_baseline"
-#    - "stacking_quantum"
+#    - stacking_quantum
 #    - "additive_baseline"
 #    - "nlm_join_baseline"
 #    - "nlm_join_quantum"
@@ -53,3 +54,4 @@ data_set_name: "wn18rr"
 out_put_folder: ""
 custom_look_up_folder: "custom_look_up"
 n_trials: 4
+base_line: "cosine_base_line"

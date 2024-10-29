@@ -1,9 +1,9 @@
 import logging
 from functools import partial
-import os
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 import pennylane as qml
 from jax import vmap
 from jaxlib.xla_extension import ArrayImpl
@@ -121,14 +121,20 @@ def _sort_embeddings(id_to_embedding):
     sorted_indices = jnp.argsort(ids)
     return ids[sorted_indices], embeddings[sorted_indices]
 
+def batched_dot_product(subject_pred, object_):
+    # Element-wise multiplication and sum over the 'values' axis
+    return jnp.sum(subject_pred * object_, axis=1)
+
 class QuantumSimulation:
 
     def __init__(
-        self, config, target_dim_digital: int, look_up_file: dict[str, str]
+            self, config, target_dim_digital: int, look_up_file: dict[str, str]
     ) -> None:
         self.model = config.model
         self.id_to_entity = read_json(look_up_file["entity"])
         self.id_to_relation = read_json(look_up_file["relation"])
+        self.id_baseline = config.base_line == "id_baseline"
+        self.cosine_base_line = config.base_line == "cosine_base_line"
 
         self.aggregation_fn = aggregation_fns.get(self.model, no_aggregation)
         self.aggregation_config = AggregationConfig(
@@ -173,7 +179,7 @@ class QuantumSimulation:
             tail_weights = jax.random.normal(jax.random.PRNGKey(1), shape)
         return jnp.concatenate((head_weights, tail_weights))
 
-    def forward(self, inputs: ArrayImpl, weights, dropout=0.0):
+    def ids_to_embeddings(self, inputs):
         inputs_embeddings = _get_embeddings_ent(
             inputs[:, [0, 2]], self.map_entity_id_to_embedding
         )
@@ -189,12 +195,31 @@ class QuantumSimulation:
             ),
             axis=1,
         )
+        return inputs_embeddings
+
+    def ids_to_expaned_ids(self, inputs):
+        vector_length = self.max_wire
+        """ does not make sense with MottonenStatePreparation because it expects a real valued vector.
+        With just an ID we only have a single natural number, not a vector.
+        """
+
+
+    def forward(self, inputs: ArrayImpl, weights, dropout=0.0):
+        """Inputs shape batch_size, 3"""
+        if self.id_baseline:
+            inputs = self.ids_to_expaned_ids(inputs)
+
+        else:
+            inputs = self.ids_to_embeddings(inputs)
 
         subject_predicate, object_ = self.aggregation_fn(
-            inputs_embeddings, config=self.aggregation_config
+            inputs, config=self.aggregation_config
         )
 
         aggregated_inputs = jnp.stack((subject_predicate, object_), axis=1)
+        # aggregated_inputs shape batch_size, 2, target_dim_digital
+        if self.cosine_base_line:
+            return batched_dot_product(aggregated_inputs[:, 0, :], aggregated_inputs[:, 1, :])
 
         expanded_circuit = vmap(circuit, in_axes=(0, None, None, None))
         probs = expanded_circuit(aggregated_inputs, weights, self.max_wire, dropout)
