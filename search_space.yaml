@@ -39,7 +39,7 @@ neg_per_pos_sample_high: 1
 
 
 # Embedding parameters
-dimensionality_reduction_models: ["PCA", "UMAP"]
+dimensionality_reduction_models: ["PCA"] # ["PCA", "UMAP"]
 embedding_model_names:
 #  - "distilbert-base-uncased"
 #  - "bert-base-uncased"
@@ -50,8 +50,8 @@ embedding_model_names:
 nld_keys:
   - "label"
   - "description"
-data_set_name: "wn18rr"
+data_set_name: "fb15k237"
 out_put_folder: ""
 custom_look_up_folder: "custom_look_up"
 n_trials: 4
-base_line: "cosine_base_line"
+base_line: None #"cosine_base_line"

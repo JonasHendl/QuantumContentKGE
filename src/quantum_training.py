@@ -6,6 +6,7 @@ import numpy as np
 import optax
 import optuna
 
+
 from src.dataclasses import TrainingConfig
 from src.quantum_circuit import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
@@ -14,7 +15,7 @@ from pykeen.sampling import BernoulliNegativeSampler
 
 from src.utils import generate_output_path
 
-
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 def mean_squared_error(prediction, ground_truth):
     return jnp.mean((prediction - ground_truth) ** (2 * 1))
 
@@ -97,8 +98,10 @@ class QuantumTraining:
         self.valid_data = dataset.validation.mapped_triples
         self.test_data = dataset.testing.mapped_triples
 
-    def loss_fn(self, weights, inputs, labels):
-        predictions = self.model.forward(inputs, weights, self.config.dropout)
+        self.rng_key = jax.random.PRNGKey(0)
+
+    def loss_fn(self, weights, inputs, labels, batch_key):
+        predictions = self.model.forward(inputs, weights, self.config.dropout, batch_key)
         cost = self.cost_fn(predictions, labels)
         return cost
 
@@ -113,7 +116,7 @@ class QuantumTraining:
             predictions = self.model.forward(inputs, self.model.weights, dropout=0.0)
             loss.append(self.cost_fn(predictions, labels))
         average_loss = np.mean(loss)
-        print(f"Validation loss: {average_loss}")
+        logging.info(f"Validation loss: {average_loss}")
         return average_loss
 
     def train_epoch(self, epoch, trail):
@@ -121,9 +124,12 @@ class QuantumTraining:
         data = corrupt_triples(self.train_data, self.config)
         batches = generate_batches(data, self.config.batch_size)
         for batch in batches:
+
             inputs, labels = batch[:, :-1], batch[:, -1]
+            self.rng_key, batch_key = jax.random.split(self.rng_key)
+
             weights = self.model.weights
-            loss, grads = jax.value_and_grad(self.loss_fn)(weights, inputs, labels)
+            loss, grads = jax.value_and_grad(self.loss_fn)(weights, inputs, labels, batch_key)
 
             updates, self.opt_state = self.optimizer.update(
                 grads, self.opt_state, weights
@@ -132,7 +138,7 @@ class QuantumTraining:
             self.model.weights = optax.apply_updates(weights, updates)
 
             epoch_loss.append(loss)
-        print(f"Epoch {epoch} loss: {np.mean(epoch_loss)}")
+        logging.info(f"Epoch {epoch}  Train loss: {np.mean(epoch_loss)}")
 
     def report_rank_based_metrics(self, trial):
         metrics = rank_eval_pipeline(self.model, self.kg, validation=True)
@@ -229,6 +235,7 @@ def objective(trial, search_space):
 
     trainer = QuantumTraining(config)
     best_intermediate_value = 2
+    # metrics = trainer.report_rank_based_metrics(trial)
     for epoch in range(trainer.config.epochs):
         trainer.train_epoch(epoch, trial)
         if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):

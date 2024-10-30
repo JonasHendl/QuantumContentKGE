@@ -65,14 +65,21 @@ def control(block, features, weights, max_wire, condition=True, ancilla_qubit=[0
         control_values=condition,
     )()
 
-
 dev = qml.device("default.qubit", wires=[*range(0, 9)])
+
+
+def _dropout(weights, rate, rng_key):
+    bernoulli_mean = 1.0 - rate
+    mask = jax.random.bernoulli(rng_key, p=bernoulli_mean, shape=weights.shape)
+    return weights * mask / bernoulli_mean
 
 
 @partial(jax.jit, static_argnames=["max_wire"])
 @qml.qnode(dev, interface="jax-jit")
-def circuit(inputs, weights, max_wire, dropout=0.0) -> ProbabilityMP:
-    weights = _dropout(weights, rate=dropout)
+def circuit(inputs, weights, max_wire, rng_key, dropout=0.0) -> ProbabilityMP:
+
+    weights = _dropout(weights, dropout, rng_key)
+
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
 
@@ -86,14 +93,6 @@ def circuit(inputs, weights, max_wire, dropout=0.0) -> ProbabilityMP:
     )
     qml.Hadamard(wires=ancilla_qubit)
     return qml.probs(wires=[0])
-
-
-def _dropout(weights, rate=0.1, key=0):
-    bernoulli_mean = 1 - rate
-    mask = jax.random.bernoulli(
-        jax.random.PRNGKey(key), p=bernoulli_mean, shape=weights.shape
-    )
-    return weights * mask
 
 def _get_embeddings_rel(inputs, map_fn):
     vmap_over_batch = jax.vmap(map_fn, in_axes=0)
@@ -204,7 +203,7 @@ class QuantumSimulation:
         """
 
 
-    def forward(self, inputs: ArrayImpl, weights, dropout=0.0):
+    def forward(self, inputs: ArrayImpl, weights, dropout=0.0, rng_keys=jax.random.PRNGKey(0)) -> ArrayImpl:
         """Inputs shape batch_size, 3"""
         if self.id_baseline:
             inputs = self.ids_to_expaned_ids(inputs)
@@ -221,8 +220,9 @@ class QuantumSimulation:
         if self.cosine_base_line:
             return batched_dot_product(aggregated_inputs[:, 0, :], aggregated_inputs[:, 1, :])
 
-        expanded_circuit = vmap(circuit, in_axes=(0, None, None, None))
-        probs = expanded_circuit(aggregated_inputs, weights, self.max_wire, dropout)
+        dropout_keys = jax.random.split(rng_keys, inputs.shape[0])
+        expanded_circuit = vmap(circuit, in_axes=(0, None, None, 0, None))
+        probs = expanded_circuit(aggregated_inputs, weights, self.max_wire, dropout_keys, dropout)  # if some dim suddenly is not right check here: in_axes=(0, None, None, 0, None))
         return calc_prob_spo(probs)
 
     """def draw_circuit(self) -> None:

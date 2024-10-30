@@ -12,3 +12,4 @@ notebooks/runs/
 .idea/misc.xml
 .idea/qnlp.iml
 validate_number_triples.ipynb
+gpu_monitoring/

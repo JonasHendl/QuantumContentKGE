@@ -1,6 +1,7 @@
 import logging
-from typing import List, Tuple
+from tqdm import tqdm
 
+import jax.numpy as jnp
 import numpy as np
 
 
@@ -54,7 +55,7 @@ def create_evaluation_triples(triple, all_entities, mode=("head", "tail")):
     return evaluation_triples
 
 
-def evaluate_model(model, triples, batch_size=128):
+def evaluate_model(model, triples, batch_size=5000):
     scores = []
     for i in range(0, len(triples), batch_size):
         batch = triples[i : i + batch_size]
@@ -90,7 +91,7 @@ def rank_eval_pipeline(model, kg, validation: bool = True):
     true_triples_to_evaluate = np.unique(valid_dataset, axis=0)
 
     ranks = []
-    for true_triple_to_eval in true_triples_to_evaluate:
+    for true_triple_to_eval in tqdm(true_triples_to_evaluate, desc="Evaluating triples"):
 
         score = model.forward(
             np.expand_dims(true_triple_to_eval, axis=0), model.weights
