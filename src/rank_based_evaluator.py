@@ -1,8 +1,8 @@
 import logging
-from tqdm import tqdm
 
 import jax.numpy as jnp
 import numpy as np
+from tqdm import tqdm
 
 
 def aggregate_metrics(ranks):
@@ -91,7 +91,9 @@ def rank_eval_pipeline(model, kg, validation: bool = True):
     true_triples_to_evaluate = np.unique(valid_dataset, axis=0)
 
     ranks = []
-    for true_triple_to_eval in tqdm(true_triples_to_evaluate, desc="Evaluating triples"):
+    for true_triple_to_eval in tqdm(
+        true_triples_to_evaluate, desc="Evaluating triples"
+    ):
 
         score = model.forward(
             np.expand_dims(true_triple_to_eval, axis=0), model.weights

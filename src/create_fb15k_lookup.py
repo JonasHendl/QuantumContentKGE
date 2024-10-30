@@ -1,5 +1,7 @@
 import json
+
 from pykeen.datasets import get_dataset
+
 from src.utils import read_json
 
 

@@ -7,11 +7,9 @@ import numpy as np
 import pennylane as qml
 from jax import vmap
 from jaxlib.xla_extension import ArrayImpl
-from pennylane import (
-    AmplitudeEmbedding,
-    MottonenStatePreparation,
-)
+from pennylane import AmplitudeEmbedding, MottonenStatePreparation
 from pennylane.measurements import ProbabilityMP
+
 from src.dataclasses import AggregationConfig
 from src.utils import read_json
 
@@ -65,6 +63,7 @@ def control(block, features, weights, max_wire, condition=True, ancilla_qubit=[0
         control_values=condition,
     )()
 
+
 dev = qml.device("default.qubit", wires=[*range(0, 9)])
 
 
@@ -94,14 +93,17 @@ def circuit(inputs, weights, max_wire, rng_key, dropout=0.0) -> ProbabilityMP:
     qml.Hadamard(wires=ancilla_qubit)
     return qml.probs(wires=[0])
 
+
 def _get_embeddings_rel(inputs, map_fn):
     vmap_over_batch = jax.vmap(map_fn, in_axes=0)
     return vmap_over_batch(inputs)
+
 
 def _get_embeddings_ent(inputs, map_fn):
     vmap_over_n = jax.vmap(map_fn, in_axes=0)
     vmap_over_batch = jax.vmap(vmap_over_n, in_axes=0)
     return vmap_over_batch(inputs)
+
 
 def _map_id_to_embedding(input_id, sorted_ids, sorted_embeddings):
     idx = jnp.searchsorted(sorted_ids, input_id, side="left")
@@ -114,20 +116,23 @@ def _map_id_to_embedding(input_id, sorted_ids, sorted_embeddings):
     )
     return embedding
 
+
 def _sort_embeddings(id_to_embedding):
     ids = jnp.array([int(k) for k in id_to_embedding.keys()])
     embeddings = jnp.array(list(id_to_embedding.values()))
     sorted_indices = jnp.argsort(ids)
     return ids[sorted_indices], embeddings[sorted_indices]
 
+
 def batched_dot_product(subject_pred, object_):
     # Element-wise multiplication and sum over the 'values' axis
     return jnp.sum(subject_pred * object_, axis=1)
 
+
 class QuantumSimulation:
 
     def __init__(
-            self, config, target_dim_digital: int, look_up_file: dict[str, str]
+        self, config, target_dim_digital: int, look_up_file: dict[str, str]
     ) -> None:
         self.model = config.model
         self.id_to_entity = read_json(look_up_file["entity"])
@@ -146,11 +151,9 @@ class QuantumSimulation:
         )
         self.weights = self._initialize_weights(config)
 
-        self.sorted_ids, self.sorted_embeddings = _sort_embeddings(
-            self.id_to_entity
-        )
-        self.sorted_relation_ids, self.sorted_relation_embeddings = (
-            _sort_embeddings(self.id_to_relation)
+        self.sorted_ids, self.sorted_embeddings = _sort_embeddings(self.id_to_entity)
+        self.sorted_relation_ids, self.sorted_relation_embeddings = _sort_embeddings(
+            self.id_to_relation
         )
 
         self.map_entity_id_to_embedding = partial(
@@ -202,8 +205,9 @@ class QuantumSimulation:
         With just an ID we only have a single natural number, not a vector.
         """
 
-
-    def forward(self, inputs: ArrayImpl, weights, dropout=0.0, rng_keys=jax.random.PRNGKey(0)) -> ArrayImpl:
+    def forward(
+        self, inputs: ArrayImpl, weights, dropout=0.0, rng_keys=jax.random.PRNGKey(0)
+    ) -> ArrayImpl:
         """Inputs shape batch_size, 3"""
         if self.id_baseline:
             inputs = self.ids_to_expaned_ids(inputs)
@@ -218,11 +222,15 @@ class QuantumSimulation:
         aggregated_inputs = jnp.stack((subject_predicate, object_), axis=1)
         # aggregated_inputs shape batch_size, 2, target_dim_digital
         if self.cosine_base_line:
-            return batched_dot_product(aggregated_inputs[:, 0, :], aggregated_inputs[:, 1, :])
+            return batched_dot_product(
+                aggregated_inputs[:, 0, :], aggregated_inputs[:, 1, :]
+            )
 
         dropout_keys = jax.random.split(rng_keys, inputs.shape[0])
         expanded_circuit = vmap(circuit, in_axes=(0, None, None, 0, None))
-        probs = expanded_circuit(aggregated_inputs, weights, self.max_wire, dropout_keys, dropout)  # if some dim suddenly is not right check here: in_axes=(0, None, None, 0, None))
+        probs = expanded_circuit(
+            aggregated_inputs, weights, self.max_wire, dropout_keys, dropout
+        )  # if some dim suddenly is not right check here: in_axes=(0, None, None, 0, None))
         return calc_prob_spo(probs)
 
     """def draw_circuit(self) -> None:

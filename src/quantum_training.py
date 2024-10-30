@@ -5,17 +5,19 @@ import jax.numpy as jnp
 import numpy as np
 import optax
 import optuna
-
+from pykeen.datasets import get_dataset
+from pykeen.sampling import BernoulliNegativeSampler
 
 from src.dataclasses import TrainingConfig
 from src.quantum_circuit import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
-from pykeen.datasets import get_dataset
-from pykeen.sampling import BernoulliNegativeSampler
-
 from src.utils import generate_output_path
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
+)
+
+
 def mean_squared_error(prediction, ground_truth):
     return jnp.mean((prediction - ground_truth) ** (2 * 1))
 
@@ -79,7 +81,9 @@ class QuantumTraining:
     def __init__(self, config: TrainingConfig):
         target_dim_digital = config.target_dim_digital
         if config.model == "stacking_quantum":
-            target_dim_digital = config.target_dim_digital * 2 # TODO: move to run_experiment so tracking is correct
+            target_dim_digital = (
+                config.target_dim_digital * 2
+            )  # TODO: move to run_experiment so tracking is correct
 
         self.model = QuantumSimulation(
             config,
@@ -101,7 +105,9 @@ class QuantumTraining:
         self.rng_key = jax.random.PRNGKey(0)
 
     def loss_fn(self, weights, inputs, labels, batch_key):
-        predictions = self.model.forward(inputs, weights, self.config.dropout, batch_key)
+        predictions = self.model.forward(
+            inputs, weights, self.config.dropout, batch_key
+        )
         cost = self.cost_fn(predictions, labels)
         return cost
 
@@ -129,7 +135,9 @@ class QuantumTraining:
             self.rng_key, batch_key = jax.random.split(self.rng_key)
 
             weights = self.model.weights
-            loss, grads = jax.value_and_grad(self.loss_fn)(weights, inputs, labels, batch_key)
+            loss, grads = jax.value_and_grad(self.loss_fn)(
+                weights, inputs, labels, batch_key
+            )
 
             updates, self.opt_state = self.optimizer.update(
                 grads, self.opt_state, weights

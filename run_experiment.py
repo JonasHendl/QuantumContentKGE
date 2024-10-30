@@ -1,39 +1,34 @@
+import csv
+import json
 import logging
+import subprocess
+import time
+from contextlib import contextmanager
+from datetime import datetime
 from functools import partial
+from pathlib import Path
+from threading import Lock, Thread
 
-from src.utils import load_search_space, save_model_if_best
 import jax
 import joblib
 import optuna
-import os
-from threading import Thread
+import torch
+from py3nvml.py3nvml import *
 
 from src.preprocessing import CreateEmbeddingLookupTable
 from src.quantum_training import objective
-
-import time
-from py3nvml.py3nvml import *
-from datetime import datetime
-import csv
-import time
-import torch
-import csv
-import json
-from datetime import datetime
-from threading import Thread, Lock
-from pathlib import Path
-import subprocess
-import logging
-from contextlib import contextmanager
+from src.utils import load_search_space, save_model_if_best
 
 
 class GPUMonitor:
-    def __init__(self,
-                 output_dir: str = "gpu_monitoring",
-                 interval: int = 60,
-                 torch_output: str = "torch_gpu_metrics.csv",
-                 nvml_output: str = "nvml_gpu_metrics.csv",
-                 nvidia_smi_output: str = "nvidia_smi_metrics.jsonl"):
+    def __init__(
+        self,
+        output_dir: str = "gpu_monitoring",
+        interval: int = 60,
+        torch_output: str = "torch_gpu_metrics.csv",
+        nvml_output: str = "nvml_gpu_metrics.csv",
+        nvidia_smi_output: str = "nvidia_smi_metrics.jsonl",
+    ):
 
         # Setup logging
         logging.basicConfig(level=logging.INFO)
@@ -59,7 +54,7 @@ class GPUMonitor:
     def _setup_csv(self, filepath: Path, headers: list):
         """Setup CSV file with headers if it doesn't exist"""
         if not filepath.exists():
-            with open(filepath, 'w', newline='', encoding='utf-8') as f:
+            with open(filepath, "w", newline="", encoding="utf-8") as f:
                 writer = csv.writer(f)
                 writer.writerow(headers)
 
@@ -68,27 +63,39 @@ class GPUMonitor:
         """Safely open a file with a lock"""
         lock.acquire()
         try:
-            with open(filepath, mode, encoding='utf-8') as f:
+            with open(filepath, mode, encoding="utf-8") as f:
                 yield f
         finally:
             lock.release()
 
     def monitor_torch(self):
         """Monitor GPU using PyTorch"""
-        headers = ['timestamp', 'memory_allocated_mb', 'memory_reserved_mb', 'memory_cached_mb']
+        headers = [
+            "timestamp",
+            "memory_allocated_mb",
+            "memory_reserved_mb",
+            "memory_cached_mb",
+        ]
         self._setup_csv(self.torch_path, headers)
 
         while self.running:
             try:
                 if torch.cuda.is_available():
                     timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-                    memory_allocated = torch.cuda.memory_allocated() / 1024 ** 2
-                    memory_reserved = torch.cuda.memory_reserved() / 1024 ** 2
-                    memory_cached = (memory_reserved - memory_allocated)
+                    memory_allocated = torch.cuda.memory_allocated() / 1024**2
+                    memory_reserved = torch.cuda.memory_reserved() / 1024**2
+                    memory_cached = memory_reserved - memory_allocated
 
-                    with self._safe_open(self.torch_path, 'a', self.torch_lock) as f:
+                    with self._safe_open(self.torch_path, "a", self.torch_lock) as f:
                         writer = csv.writer(f)
-                        writer.writerow([timestamp, memory_allocated, memory_reserved, memory_cached])
+                        writer.writerow(
+                            [
+                                timestamp,
+                                memory_allocated,
+                                memory_reserved,
+                                memory_cached,
+                            ]
+                        )
 
             except Exception as e:
                 self.logger.error(f"Error in PyTorch monitoring: {e}")
@@ -100,8 +107,14 @@ class GPUMonitor:
         try:
             from py3nvml import py3nvml as nvml
 
-            headers = ['timestamp', 'gpu_id', 'memory_used_mb', 'memory_total_mb',
-                       'gpu_utilization', 'power_usage_watts']
+            headers = [
+                "timestamp",
+                "gpu_id",
+                "memory_used_mb",
+                "memory_total_mb",
+                "gpu_utilization",
+                "power_usage_watts",
+            ]
             self._setup_csv(self.nvml_path, headers)
 
             nvml.nvmlInit()
@@ -117,15 +130,18 @@ class GPUMonitor:
                         utilization = nvml.nvmlDeviceGetUtilizationRates(handle)
                         power = nvml.nvmlDeviceGetPowerUsage(handle) / 1000.0
 
-                        with self._safe_open(self.nvml_path, 'a', self.nvml_lock) as f:
+                        with self._safe_open(self.nvml_path, "a", self.nvml_lock) as f:
                             writer = csv.writer(f)
-                            writer.writerow([
-                                timestamp, i,
-                                info.used / 1024 ** 2,
-                                info.total / 1024 ** 2,
-                                utilization.gpu,
-                                power
-                            ])
+                            writer.writerow(
+                                [
+                                    timestamp,
+                                    i,
+                                    info.used / 1024**2,
+                                    info.total / 1024**2,
+                                    utilization.gpu,
+                                    power,
+                                ]
+                            )
 
                 except Exception as e:
                     self.logger.error(f"Error in NVML monitoring loop: {e}")
@@ -148,30 +164,39 @@ class GPUMonitor:
             try:
                 timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                 result = subprocess.run(
-                    ['nvidia-smi', '--query-gpu=index,memory.used,memory.total,utilization.gpu,power.draw',
-                     '--format=csv,noheader,nounits'],
+                    [
+                        "nvidia-smi",
+                        "--query-gpu=index,memory.used,memory.total,utilization.gpu,power.draw",
+                        "--format=csv,noheader,nounits",
+                    ],
                     capture_output=True,
                     text=True,
-                    check=True
+                    check=True,
                 )
 
-                for line in result.stdout.strip().split('\n'):
-                    values = line.split(', ')
+                for line in result.stdout.strip().split("\n"):
+                    values = line.split(", ")
                     if len(values) >= 5:
                         data = {
-                            'timestamp': timestamp,
-                            'gpu_id': int(values[0]),
-                            'memory_used_mb': float(values[1]),
-                            'memory_total_mb': float(values[2]),
-                            'gpu_utilization': float(values[3]),
-                            'power_draw_watts': float(values[4]) if values[4] != 'N/A' else None
+                            "timestamp": timestamp,
+                            "gpu_id": int(values[0]),
+                            "memory_used_mb": float(values[1]),
+                            "memory_total_mb": float(values[2]),
+                            "gpu_utilization": float(values[3]),
+                            "power_draw_watts": (
+                                float(values[4]) if values[4] != "N/A" else None
+                            ),
                         }
 
-                        with self._safe_open(self.nvidia_smi_path, 'a', self.nvidia_smi_lock) as f:
-                            f.write(json.dumps(data) + '\n')
+                        with self._safe_open(
+                            self.nvidia_smi_path, "a", self.nvidia_smi_lock
+                        ) as f:
+                            f.write(json.dumps(data) + "\n")
 
             except subprocess.SubprocessError:
-                self.logger.warning("nvidia-smi command failed. Limited access or not available.")
+                self.logger.warning(
+                    "nvidia-smi command failed. Limited access or not available."
+                )
                 break  # Stop this monitoring method if it's not available
             except Exception as e:
                 self.logger.error(f"Error in nvidia-smi monitoring: {e}")
@@ -209,70 +234,91 @@ class GPUMonitor:
     def analyze_results(self):
         """Analyze and print summary of collected metrics"""
         try:
-            import pandas as pd
             import matplotlib.pyplot as plt
+            import pandas as pd
 
             results = {
-                'torch': {'path': self.torch_path, 'data': None},
-                'nvml': {'path': self.nvml_path, 'data': None},
-                'nvidia_smi': {'path': self.nvidia_smi_path, 'data': None}
+                "torch": {"path": self.torch_path, "data": None},
+                "nvml": {"path": self.nvml_path, "data": None},
+                "nvidia_smi": {"path": self.nvidia_smi_path, "data": None},
             }
 
             # Load available data
             if self.torch_path.exists():
-                with self._safe_open(self.torch_path, 'r', self.torch_lock) as f:
-                    results['torch']['data'] = pd.read_csv(f)
+                with self._safe_open(self.torch_path, "r", self.torch_lock) as f:
+                    results["torch"]["data"] = pd.read_csv(f)
 
             if self.nvml_path.exists():
-                with self._safe_open(self.nvml_path, 'r', self.nvml_lock) as f:
-                    results['nvml']['data'] = pd.read_csv(f)
+                with self._safe_open(self.nvml_path, "r", self.nvml_lock) as f:
+                    results["nvml"]["data"] = pd.read_csv(f)
 
             if self.nvidia_smi_path.exists():
-                with self._safe_open(self.nvidia_smi_path, 'r', self.nvidia_smi_lock) as f:
-                    results['nvidia_smi']['data'] = pd.read_json(f, lines=True)
+                with self._safe_open(
+                    self.nvidia_smi_path, "r", self.nvidia_smi_lock
+                ) as f:
+                    results["nvidia_smi"]["data"] = pd.read_json(f, lines=True)
 
             # Create summary report
             summary = "GPU Monitoring Summary\n" + "=" * 20 + "\n"
 
             for source, info in results.items():
-                if info['data'] is not None:
-                    df = info['data']
+                if info["data"] is not None:
+                    df = info["data"]
                     summary += f"\n{source.upper()} Metrics:\n"
 
-                    if 'memory_allocated_mb' in df.columns:
+                    if "memory_allocated_mb" in df.columns:
                         summary += f"Max Memory Allocated: {df['memory_allocated_mb'].max():.2f} MB\n"
-                    if 'memory_used_mb' in df.columns:
-                        summary += f"Max Memory Used: {df['memory_used_mb'].max():.2f} MB\n"
-                    if 'gpu_utilization' in df.columns:
+                    if "memory_used_mb" in df.columns:
+                        summary += (
+                            f"Max Memory Used: {df['memory_used_mb'].max():.2f} MB\n"
+                        )
+                    if "gpu_utilization" in df.columns:
                         summary += f"Average GPU Utilization: {df['gpu_utilization'].mean():.2f}%\n"
 
                     # Create plots
                     plt.figure(figsize=(12, 6))
-                    if 'memory_allocated_mb' in df.columns:
-                        plt.plot(df['timestamp'], df['memory_allocated_mb'], label='Memory Allocated (MB)')
-                    if 'memory_used_mb' in df.columns:
-                        plt.plot(df['timestamp'], df['memory_used_mb'], label='Memory Used (MB)')
+                    if "memory_allocated_mb" in df.columns:
+                        plt.plot(
+                            df["timestamp"],
+                            df["memory_allocated_mb"],
+                            label="Memory Allocated (MB)",
+                        )
+                    if "memory_used_mb" in df.columns:
+                        plt.plot(
+                            df["timestamp"],
+                            df["memory_used_mb"],
+                            label="Memory Used (MB)",
+                        )
 
-                    plt.title(f'{source.upper()} GPU Memory Usage Over Time')
+                    plt.title(f"{source.upper()} GPU Memory Usage Over Time")
                     plt.xticks(rotation=45)
                     plt.legend()
                     plt.tight_layout()
-                    plt.savefig(self.output_dir / f'{source}_memory_usage.png')
+                    plt.savefig(self.output_dir / f"{source}_memory_usage.png")
                     plt.close()
 
             # Save summary to file
-            with open(self.output_dir / 'summary.txt', 'w') as f:
+            with open(self.output_dir / "summary.txt", "w") as f:
                 f.write(summary)
 
             return summary
 
         except ImportError:
-            self.logger.warning("Pandas or matplotlib not available. Cannot create detailed analysis.")
+            self.logger.warning(
+                "Pandas or matplotlib not available. Cannot create detailed analysis."
+            )
             return "Analysis requires pandas and matplotlib to be installed."
 
 
 # Example usage
 if __name__ == "__main__":
+
+    # Set environment variables
+    os.environ["XLA_FLAGS"] = "--xla_gpu_cuda_data_dir=/usr/local/cuda"
+    os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+
+    # Check if JAX is using the GPU
+    logging.info(jax.devices())
     monitor = GPUMonitor(interval=60)  # Monitor every 60 seconds
 
     try:
@@ -309,5 +355,3 @@ if __name__ == "__main__":
     finally:
         monitor.stop()
         print(monitor.analyze_results())
-
-

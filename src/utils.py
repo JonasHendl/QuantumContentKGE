@@ -1,7 +1,9 @@
 import json
 import os
-import yaml
+
 import numpy as np
+import yaml
+
 from src.dataclasses import SearchSpace
 
 

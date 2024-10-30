@@ -1,9 +1,10 @@
 import nltk
 
 nltk.download("wordnet")
+import json
+
 from nltk.corpus import wordnet as wn
 from pykeen import datasets
-import json
 
 # Get WN18RR dataset
 wn18rr = datasets.get_dataset(dataset="WN18RR")
@@ -49,7 +50,6 @@ for entity in entities:
         }
 
 pykeen_id_entity_json = {wn18rr.entity_to_id[k]: v for k, v in entity_json.items()}
-
 
 
 # save the entity_json to a file

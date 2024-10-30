@@ -1,21 +1,18 @@
+import json
 import logging
 import os
-from typing import List, Dict, Tuple
+from typing import Dict, List, Tuple
 
 import numpy as np
-import json
-
-from sklearn.decomposition import PCA
-from umap import UMAP
-from sentence_transformers import SentenceTransformer
-from transformers import AutoTokenizer, AutoModel
 import torch
-from tqdm import tqdm
-
 from pykeen.datasets import get_dataset
+from sentence_transformers import SentenceTransformer
+from sklearn.decomposition import PCA
+from tqdm import tqdm
+from transformers import AutoModel, AutoTokenizer
+from umap import UMAP
 
-
-from src.utils import read_json, generate_output_path
+from src.utils import generate_output_path, read_json
 
 logging.basicConfig(level=logging.INFO)
 

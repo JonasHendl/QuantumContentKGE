@@ -1,4 +1,5 @@
 from typing import Any, Optional
+
 from pydantic import BaseModel
 
 
@@ -26,6 +27,7 @@ class TrainingConfig(BaseModel):
     look_up_file: dict[str, str]
     data_set_name: str
     base_line: Optional[str] = None
+
 
 class SearchSpace(BaseModel):
     experiment_name: str
