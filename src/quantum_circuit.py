@@ -7,7 +7,7 @@ import numpy as np
 import pennylane as qml
 from jax import vmap
 from jaxlib.xla_extension import ArrayImpl
-from pennylane import AmplitudeEmbedding, MottonenStatePreparation
+from pennylane import AmplitudeEmbedding, MottonenStatePreparation, AmplitudeEmbedding
 from pennylane.measurements import ProbabilityMP
 
 from src.dataclasses import AggregationConfig
@@ -52,7 +52,7 @@ def calc_prob_spo(probs):
 
 def strongly_entangling_block(features, weights, max_wire):
     features = (features - jnp.mean(features)) / jnp.std(features)
-    MottonenStatePreparation(features, wires=range(1, max_wire + 1))
+    AmplitudeEmbedding(features, wires=range(1, max_wire + 1))
     qml.StronglyEntanglingLayers(weights, wires=range(1, max_wire + 1))
 
 
@@ -64,7 +64,7 @@ def control(block, features, weights, max_wire, condition=True, ancilla_qubit=[0
     )()
 
 
-dev = qml.device("default.qubit", wires=[*range(0, 9)])
+dev = qml.device("default.qubit.jax", wires=[*range(0, 9)])
 
 
 def _dropout(weights, rate, rng_key):

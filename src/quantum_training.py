@@ -6,17 +6,38 @@ import numpy as np
 import optax
 import optuna
 from pykeen.datasets import get_dataset
-from pykeen.sampling import BernoulliNegativeSampler
+
 
 from src.dataclasses import TrainingConfig
 from src.quantum_circuit import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
-from src.utils import generate_output_path
+
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
 )
 
+
+def run_trial(trial, config):
+    trainer = QuantumTraining(config)
+    best_intermediate_value = 2
+    # metrics = trainer.report_rank_based_metrics(trial)
+    for epoch in range(trainer.config.epochs):
+        trainer.train_epoch(epoch, trial)
+        if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
+            metrics = trainer.report_rank_based_metrics(trial)
+            intermediate_value = metrics["MR"]
+            if intermediate_value < min(best_intermediate_value, 0.9):
+                best_intermediate_value = intermediate_value
+                trial.set_user_attr(
+                    "best_intermediate_value", (best_intermediate_value, epoch)
+                )
+
+            if trial.should_prune():
+                raise optuna.TrialPruned()
+    trial.set_user_attr("weights", trainer.model.weights.tolist())
+    trial.set_user_attr("training_config", config.model_dump())
+    return trainer.validate()
 
 def mean_squared_error(prediction, ground_truth):
     return jnp.mean((prediction - ground_truth) ** (2 * 1))
@@ -160,103 +181,3 @@ class QuantumTraining:
         return metrics
 
 
-def suggest_hyperparameters(trial, search_space):
-    return {
-        "target_dim_digital": 2
-        ** trial.suggest_int(
-            "target_dim_digital",
-            search_space.target_dim_digital_low,
-            search_space.target_dim_digital_high,
-        ),
-        "strongly_entangling_layers": trial.suggest_int(
-            "strongly_entangling_layers",
-            search_space.strongly_entangling_layers_low,
-            search_space.strongly_entangling_layers_high,
-        ),
-        "batch_size": 2
-        ** trial.suggest_int(
-            "batch_size", search_space.batch_size_low, search_space.batch_size_high
-        ),
-        "learning_rate": trial.suggest_float(
-            "learning_rate",
-            search_space.learning_rate_low,
-            search_space.learning_rate_high,
-            log=True,
-        ),
-        "dropout": trial.suggest_float(
-            "dropout", search_space.dropout_low, search_space.dropout_high
-        ),
-        "neg_per_pos_sample": trial.suggest_int(
-            "neg_per_pos_sample",
-            search_space.neg_per_pos_sample_low,
-            search_space.neg_per_pos_sample_high,
-        ),
-        "loss_fn": trial.suggest_categorical("loss_fn", search_space.loss_fn),
-        "embedding_model_name": trial.suggest_categorical(
-            "embedding_model_name", search_space.embedding_model_names
-        ),
-        "dimensionality_reduction_model": trial.suggest_categorical(
-            "dimensionality_reduction_model",
-            search_space.dimensionality_reduction_models,
-        ),
-    }
-
-
-def objective(trial, search_space):
-    params = suggest_hyperparameters(trial, search_space)
-    look_up_file = {
-        "entity": generate_output_path(
-            search_space,
-            params["embedding_model_name"],
-            params["dimensionality_reduction_model"],
-            params["target_dim_digital"],
-            _is_relation=False,
-        ),
-        "relation": generate_output_path(
-            search_space,
-            params["embedding_model_name"],
-            params["dimensionality_reduction_model"],
-            params["target_dim_digital"],
-            _is_relation=True,
-        ),
-    }
-    config = TrainingConfig(
-        model=search_space.model,
-        init_weights_equally=search_space.init_weights_equally,
-        percentage_subject_predicate=search_space.percentage_subject_predicate,
-        strongly_entangling_layers=params["strongly_entangling_layers"],
-        dropout=params["dropout"],
-        target_dim_digital=params["target_dim_digital"],
-        weights_path=search_space.weights_path,
-        epochs=search_space.epochs,
-        batch_size=params["batch_size"],
-        learning_rate=params["learning_rate"],
-        loss_fn=params["loss_fn"],
-        neg_per_pos_sample=params["neg_per_pos_sample"],
-        negative_sampler=BernoulliNegativeSampler,
-        look_up_file=look_up_file,
-        embedding_model_name=params["embedding_model_name"],
-        dimensionality_reduction_model=params["dimensionality_reduction_model"],
-        data_set_name=search_space.data_set_name,
-        base_line=search_space.base_line,
-    )
-
-    trainer = QuantumTraining(config)
-    best_intermediate_value = 2
-    # metrics = trainer.report_rank_based_metrics(trial)
-    for epoch in range(trainer.config.epochs):
-        trainer.train_epoch(epoch, trial)
-        if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
-            metrics = trainer.report_rank_based_metrics(trial)
-            intermediate_value = metrics["MR"]
-            if intermediate_value < min(best_intermediate_value, 0.9):
-                best_intermediate_value = intermediate_value
-                trial.set_user_attr(
-                    "best_intermediate_value", (best_intermediate_value, epoch)
-                )
-
-            if trial.should_prune():
-                raise optuna.TrialPruned()
-    trial.set_user_attr("weights", trainer.model.weights.tolist())
-    trial.set_user_attr("training_config", config.model_dump())
-    return trainer.validate()

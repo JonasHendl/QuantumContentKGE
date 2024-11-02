@@ -17,8 +17,8 @@ strongly_entangling_layers_high: 1
 
 dropout_low: 0.0
 dropout_high: 0.2
-target_dim_digital_low: 2
-target_dim_digital_high: 3
+target_dim_digital_low: 4
+target_dim_digital_high: 4
 
 #Trianing parameters
 epochs: 150
@@ -50,7 +50,7 @@ embedding_model_names:
 nld_keys:
   - "label"
   - "description"
-data_set_name: "fb15k237"
+data_set_name: "WN18RR"
 out_put_folder: ""
 custom_look_up_folder: "custom_look_up"
 n_trials: 4
