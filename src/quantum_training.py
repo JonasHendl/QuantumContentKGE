@@ -108,8 +108,6 @@ class QuantumTraining:
 
         self.model = QuantumSimulation(
             config,
-            config.target_dim_digital,
-            look_up_file=config.look_up_file,
         )
 
         self.optimizer = optax.adam(config.learning_rate)

@@ -132,11 +132,11 @@ def batched_dot_product(subject_pred, object_):
 class QuantumSimulation:
 
     def __init__(
-        self, config, target_dim_digital: int, look_up_file: dict[str, str]
+        self, config
     ) -> None:
         self.model = config.model
-        self.id_to_entity = read_json(look_up_file["entity"])
-        self.id_to_relation = read_json(look_up_file["relation"])
+        self.id_to_entity = read_json(config.look_up_file["entity"])
+        self.id_to_relation = read_json(config.look_up_file["relation"])
         self.id_baseline = config.base_line == "id_baseline"
         self.cosine_base_line = config.base_line == "cosine_base_line"
 
@@ -144,10 +144,10 @@ class QuantumSimulation:
         self.aggregation_config = AggregationConfig(
             percentage_subject_predicate=config.percentage_subject_predicate
         )
-        self.max_wire = int(jnp.round(jnp.log2(target_dim_digital)).astype(jnp.int32))
+        self.max_wire = int(jnp.round(jnp.log2(config.target_dim_digital)).astype(jnp.int32))
 
         logging.info(
-            f"number of qubits w/o ancilla: {self.max_wire}, Target dim: {target_dim_digital}"
+            f"number of qubits w/o ancilla: {self.max_wire}, Target dim: {config.target_dim_digital}"
         )
         self.weights = self._initialize_weights(config)
 
@@ -199,7 +199,7 @@ class QuantumSimulation:
         )
         return inputs_embeddings
 
-    def ids_to_expaned_ids(self, inputs):
+    def ids_to_expanded_ids(self, inputs):
         vector_length = self.max_wire
         """ does not make sense with MottonenStatePreparation because it expects a real valued vector.
         With just an ID we only have a single natural number, not a vector.
@@ -210,7 +210,7 @@ class QuantumSimulation:
     ) -> ArrayImpl:
         """Inputs shape batch_size, 3"""
         if self.id_baseline:
-            inputs = self.ids_to_expaned_ids(inputs)
+            inputs = self.ids_to_expanded_ids(inputs)
 
         else:
             inputs = self.ids_to_embeddings(inputs)
