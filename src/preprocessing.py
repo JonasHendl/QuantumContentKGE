@@ -8,6 +8,7 @@ import torch
 from pykeen.datasets import get_dataset
 from sentence_transformers import SentenceTransformer
 from sklearn.decomposition import PCA
+from torch.cuda.nccl import unique_id
 from tqdm import tqdm
 from transformers import AutoModel, AutoTokenizer
 from umap import UMAP
@@ -62,7 +63,7 @@ def get_all_triples(dataset):
 
 def get_nlds(
     id_2_nld: Dict[str, Dict], nld_keys: Tuple[str] = ("label", "description")
-) -> Dict[str, str]:
+) -> Dict[int, str]:
     aggregated_nlds = {}
     for id, nld in id_2_nld.items():
         nld_values = " ".join(
@@ -73,7 +74,7 @@ def get_nlds(
             logging.warning(f"Missing NLD for {id}. Skipping...")
             nld_values = "Unknown"
 
-        aggregated_nlds[id] = nld_values
+        aggregated_nlds[int(id)] = nld_values
 
     return aggregated_nlds
 
@@ -119,6 +120,58 @@ def reduce_embeddings(dim_reducer, embeddings: list) -> np.ndarray:
     logging.info("Reducing dimensionality of embeddings...")
     return dim_reducer.transform(embeddings).tolist()
 
+def embed(texts: list[str], model_name: str, embedding_model: object) -> np.ndarray:
+    model_type = MODEL_TYPE_LOOKUP.get(model_name, "sentence_transformer")
+    if model_type == "sentence_transformer":
+        logging.info(f"Embedding with {model_name} (SentenceTransformer)...")
+        return (
+            embedding_model.encode(
+                texts, convert_to_tensor=True, show_progress_bar=True
+            )
+            .to("cpu")
+            .numpy()
+        )
+    elif model_type == "huggingface":
+        logging.info(
+            f"Embedding with {model_name} (HuggingFace transformer model)..."
+        )
+        tokenizer = embedding_model["tokenizer"]
+        model = embedding_model["model"]
+        batch_size = 16
+        all_embeddings = []
+        for i in tqdm(range(0, len(texts), batch_size), desc="Batch Processing"):
+            batch_texts = texts[i : i + batch_size]
+            inputs = tokenizer(
+                batch_texts, return_tensors="pt", padding=True, truncation=True
+            )
+            inputs = {key: val.to(device) for key, val in inputs.items()}
+            with torch.no_grad():
+                try:
+                    outputs = model(**inputs)
+                except torch.cuda.OutOfMemoryError:
+                    logging.warning("CUDA out of memory. Attempting to run on CPU.")
+                    model.to("cpu")
+                    inputs = {key: val.to("cpu") for key, val in inputs.items()}
+                    outputs = model(**inputs)
+                    model.to(device)
+            embeddings = outputs.last_hidden_state.mean(dim=1).to("cpu")
+            all_embeddings.append(embeddings)
+        return torch.cat(all_embeddings, dim=0).numpy()
+    else:
+        raise ValueError("Unsupported embedding model type.")
+
+def embed_entities_or_relations(ids_to_nld: dict, model_name: str,  embedding_model: object) -> dict[int, np.ndarray]:
+    """Embeds entities or relations and returns their embeddings."""
+    items = list(ids_to_nld.values())
+    embedded_vectors = embed(items, model_name,  embedding_model)
+    return {id: embedded_vectors[idx] for idx, id in enumerate(ids_to_nld.keys())}
+
+def embed_for_all_models(ids_to_nld: dict[int, str], embedding_model_dicts: dict) -> dict[str, dict:[int, np.ndarray]]:
+    model_embedding_dict = {}
+    for model_name in embedding_model_dicts.keys():
+        embeddings = embed_entities_or_relations(ids_to_nld, model_name,  embedding_model_dicts[model_name])
+        model_embedding_dict[model_name] = embeddings
+    return model_embedding_dict
 
 class CreateEmbeddingLookupTable:
 
@@ -136,75 +189,14 @@ class CreateEmbeddingLookupTable:
             config.embedding_model_names
         )
 
-    def embed(self, texts: list[str], model_name: str) -> np.ndarray:
-        embedding_model = self.embedding_model_dicts[model_name]
-        model_type = MODEL_TYPE_LOOKUP.get(model_name, "sentence_transformer")
-        if model_type == "sentence_transformer":
-            logging.info(f"Embedding with {model_name} (SentenceTransformer)...")
-            return (
-                embedding_model.encode(
-                    texts, convert_to_tensor=True, show_progress_bar=True
-                )
-                .to("cpu")
-                .numpy()
-            )
-        elif model_type == "huggingface":
-            logging.info(
-                f"Embedding with {model_name} (HuggingFace transformer model)..."
-            )
-            tokenizer = embedding_model["tokenizer"]
-            model = embedding_model["model"]
-            batch_size = 16
-            all_embeddings = []
-            for i in tqdm(range(0, len(texts), batch_size), desc="Batch Processing"):
-                batch_texts = texts[i : i + batch_size]
-                inputs = tokenizer(
-                    batch_texts, return_tensors="pt", padding=True, truncation=True
-                )
-                inputs = {key: val.to(device) for key, val in inputs.items()}
-                with torch.no_grad():
-                    try:
-                        outputs = model(**inputs)
-                    except torch.cuda.OutOfMemoryError:
-                        logging.warning("CUDA out of memory. Attempting to run on CPU.")
-                        model.to("cpu")
-                        inputs = {key: val.to("cpu") for key, val in inputs.items()}
-                        outputs = model(**inputs)
-                        model.to(device)
-                embeddings = outputs.last_hidden_state.mean(dim=1).to("cpu")
-                all_embeddings.append(embeddings)
-            return torch.cat(all_embeddings, dim=0).numpy()
-        else:
-            raise ValueError("Unsupported embedding model type.")
 
-    def embed_entities_or_relations(self, ids_to_nld: dict, model_name: str) -> dict:
-        """Embeds entities or relations and returns their embeddings."""
-        items = list(ids_to_nld.values())
-        embedded_vectors = self.embed(items, model_name)
-        return {id: embedded_vectors[idx] for idx, id in enumerate(ids_to_nld.keys())}
-
-    def reduce_embeddings(self, embeddings: dict, model_name: str, _is_relation: bool):
+    def reduce_embeddings(self, embeddings_dict: dict[int, np.ndarray], model_name: str, joint_embeddings: list[np.ndarray[np.ndarray]], _is_relation: bool):
         """Reduces dimensionality of embeddings using PCA and UMAP, and saves the results."""
-
-        if _is_relation:
-            train_unique_ids = get_unique_relations_ids(
-                self.data_set.training.mapped_triples
-            )
-            unique_ids = get_unique_relations_ids(get_all_triples(self.data_set))
-        else:
-            train_unique_ids = get_unique_entities_ids(
-                self.data_set.training.mapped_triples
-            )
-            unique_ids = get_unique_entities_ids(get_all_triples(self.data_set))
-
-        training_embeddings = [embeddings[str(_id)] for _id in train_unique_ids]
-        embeddings = [embeddings[str(_id)] for _id in unique_ids]
-
         for target_dim in tqdm(
-            range(
-                self.search_space_config.target_dim_digital_low,
-                self.search_space_config.target_dim_digital_high + 1,
-            )
+                range(
+                    self.search_space_config.target_dim_digital_low,
+                    self.search_space_config.target_dim_digital_high + 1,
+                )
         ):
             target_dim = 2**target_dim
             for method in self.dimensionality_reduction_models:
@@ -220,13 +212,13 @@ class CreateEmbeddingLookupTable:
                     logging.info(f"Skipping already existing file: {output_path}")
                     continue
                 dim_reducer = fit_dim_reducer(
-                    training_embeddings, target_dim, method=method
+                    joint_embeddings, target_dim, method=method
                 )
+                embeddings = list(embeddings_dict.values())
+                unique_ids = list(embeddings_dict.keys())
+
                 reduced_embeddings = reduce_embeddings(dim_reducer, embeddings)
-                id_to_reduced_embed = {
-                    int(unique_ids[idx]): reduced_embeddings[idx]
-                    for idx in range(len(unique_ids))
-                }
+                id_to_reduced_embed = {id: reduced_embeddings[idx] for idx, id in enumerate(unique_ids)}
                 self.save_reduced_embeddings(
                     output_path, id_to_reduced_embed, target_dim
                 )
@@ -242,17 +234,30 @@ class CreateEmbeddingLookupTable:
             )
         logging.info(f"Saved reduced embeddings for {model_name} to {output_path}")
 
-    def embed_for_all_models(self, ids_to_nld: dict, _is_relation=False):
-        for model_name in self.embedding_model_dicts.keys():
-            embeddings = self.embed_entities_or_relations(ids_to_nld, model_name)
-            self.reduce_embeddings(embeddings, model_name, _is_relation)
 
     def run(self):
         ent_ids_to_nld = get_nlds(
             self.id_2_entity, nld_keys=self.search_space_config.nld_keys
         )
-        self.embed_for_all_models(ent_ids_to_nld)
         rel_ids_to_nld = get_nlds(
             self.id_2_relation, nld_keys=self.search_space_config.nld_keys
         )
-        self.embed_for_all_models(rel_ids_to_nld, _is_relation=True)
+
+        entity_embeddings = embed_for_all_models(ent_ids_to_nld, self.embedding_model_dicts)
+        relation_embeddings = embed_for_all_models(rel_ids_to_nld, self.embedding_model_dicts)
+
+        entity_train_unique_ids = get_unique_entities_ids(
+            self.data_set.training.mapped_triples
+        )
+        relation_train_unique_ids = get_unique_relations_ids(
+            self.data_set.training.mapped_triples
+        )
+
+
+        for model in self.embedding_model_dicts.keys():
+            ent_training_embeddings = [entity_embeddings[model][_id] for _id in entity_train_unique_ids]
+            rel_training_embeddings = [entity_embeddings[model][_id] for _id in relation_train_unique_ids]
+            joint_embeddings = ent_training_embeddings + rel_training_embeddings
+            self.reduce_embeddings(entity_embeddings[model], model, joint_embeddings, _is_relation=False)
+            self.reduce_embeddings(relation_embeddings[model], model, joint_embeddings, _is_relation=True)
+
