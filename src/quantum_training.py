@@ -7,11 +7,9 @@ import optax
 import optuna
 from pykeen.datasets import get_dataset
 
-
-from src.dataclasses import TrainingConfig
+from src.dataclasses import TrainingConfig, loss_fns, negative_samplers
 from src.quantum_circuit import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
-
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -21,43 +19,28 @@ logging.basicConfig(
 def run_trial(trial, config):
     trainer = QuantumTraining(config)
     best_intermediate_value = 2
+    trial.set_user_attr("training_config", config.model_dump())
     # metrics = trainer.report_rank_based_metrics(trial)
     for epoch in range(trainer.config.epochs):
         trainer.train_epoch(epoch, trial)
         if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
-            metrics = trainer.report_rank_based_metrics(trial)
-            intermediate_value = metrics["MR"]
-            if intermediate_value < min(best_intermediate_value, 0.9):
+            # metrics = trainer.report_rank_based_metrics(trial)["MR"]
+            intermediate_value = trainer.validate()
+            trial.report(intermediate_value, epoch)
+            if intermediate_value < min(best_intermediate_value, 2):
                 best_intermediate_value = intermediate_value
                 trial.set_user_attr(
                     "best_intermediate_value", (best_intermediate_value, epoch)
                 )
+                trial.set_user_attr("weights", trainer.model.weights.tolist())
+
+                trial.set_user_attr("training_config", config.model_dump(mode="json"))
 
             if trial.should_prune():
                 raise optuna.TrialPruned()
     trial.set_user_attr("weights", trainer.model.weights.tolist())
-    trial.set_user_attr("training_config", config.model_dump())
+    trial.set_user_attr("training_config", config.model_dump(mode="json"))
     return trainer.validate()
-
-def mean_squared_error(prediction, ground_truth):
-    return jnp.mean((prediction - ground_truth) ** (2 * 1))
-
-
-def scale_for_bce_loss(prediction):
-    return (prediction + 1) / 2
-
-
-def binary_cross_entropy_loss(prediction, targets):
-    prediction = scale_for_bce_loss(prediction)
-    targets = scale_for_bce_loss(targets)
-    bce = targets * -jnp.log(prediction) + (1 - targets) * -jnp.log(1 - prediction)
-    return jnp.mean(bce)
-
-
-loss_fns = {
-    "mean_squared_error": mean_squared_error,
-    "binary_cross_entropy_loss": binary_cross_entropy_loss,
-}
 
 
 def eval_epoch(epoch, max_epoch):
@@ -65,27 +48,30 @@ def eval_epoch(epoch, max_epoch):
         return False
     if epoch == max_epoch:
         return True
-    return epoch % 50 == 0
+    return epoch % 1 == 0
 
 
 def add_labels(triples, corrupt=False):
     if corrupt:
+        triples = triples.reshape(-1, 3)
         return np.concatenate([triples, -np.ones((triples.shape[0], 1))], axis=1)
     return np.concatenate([triples, np.ones((triples.shape[0], 1))], axis=1)
 
 
 def corrupt_triples(true_triples, config):
-    negative_sampler = config.negative_sampler(
+    negative_sampler = negative_samplers[config.negative_sampler](
         mapped_triples=true_triples,
         num_negs_per_pos=config.neg_per_pos_sample,
         filtered=True,
-    )
+    )  # negative_samplers[config.negative_sampler]
     corrupted_triples = negative_sampler.sample(true_triples)
     corrupted_triples = np.squeeze(
         corrupted_triples[0]
     )  # select only the corrupted triples not the labels
-    # add label -1 for corrupted triples
-    corrupted_triples = add_labels(corrupted_triples, corrupt=True)
+
+    corrupted_triples = add_labels(
+        corrupted_triples, corrupt=True
+    )  # add label -1 for corrupted triples
     true_triples = add_labels(true_triples, corrupt=False)
     data = np.concatenate([true_triples, corrupted_triples])
     np.random.shuffle(data)
@@ -100,12 +86,6 @@ def generate_batches(data, batch_size):
 class QuantumTraining:
 
     def __init__(self, config: TrainingConfig):
-        target_dim_digital = config.target_dim_digital
-        if config.model == "stacking_quantum":
-            target_dim_digital = (
-                config.target_dim_digital * 2
-            )  # TODO: move to run_experiment so tracking is correct
-
         self.model = QuantumSimulation(
             config,
         )
@@ -133,7 +113,7 @@ class QuantumTraining:
     def validate(self):
         """loop over validation data to calculate loss"""
         loss = []
-        data = add_labels(self.valid_data, corrupt=False)
+        data = corrupt_triples(self.valid_data, self.config)
         batches = generate_batches(data, self.config.batch_size)
         for batch in batches:
             inputs, labels = batch[:, :-1], batch[:, -1]
@@ -177,5 +157,3 @@ class QuantumTraining:
         trial.set_user_attr("Hits@3", metrics["Hits@3"])
         trial.set_user_attr("Hits@10", metrics["Hits@10"])
         return metrics
-
-

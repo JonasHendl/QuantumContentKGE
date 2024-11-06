@@ -31,13 +31,27 @@ def load_search_space(config_file):
         return SearchSpace(**yaml.safe_load(f))
 
 
-def save_model_if_best(output_dir, study, trial):
+def save_model_if_best(study, trial):
+    """
+    Optuna callback to save the model if it's the best trial so far.
+
+    Args:
+        study (optuna.study.Study): The current study object
+        trial (optuna.trial.FrozenTrial): The current trial object
+    """
     # Check if the current trial is the best
     if study.best_trial.number == trial.number:
-        # Save the model weights
-        weights = trial.user_attrs["weights"]
-        training_config = trial.user_attrs["training_config"]
-        # save config as yaml
-        with open(os.path.join(output_dir, "best_training_config.yaml"), "w") as f:
-            yaml.dump(training_config, f)
-        np.save(os.path.join(output_dir, "best_weights.npy"), weights)
+        output_dir = study.user_attrs.get("output_dir")
+        if output_dir is None:
+            raise ValueError("output_dir not set in study user_attrs")
+
+        # Save the model weights if they exist in trial user_attrs
+        if "weights" in trial.user_attrs:
+            weights = trial.user_attrs["weights"]
+            np.save(os.path.join(output_dir, "best_weights.npy"), weights)
+
+        # Save the training config if it exists
+        if "training_config" in trial.user_attrs:
+            training_config = trial.user_attrs["training_config"]
+            with open(os.path.join(output_dir, "best_training_config.yaml"), "w") as f:
+                yaml.dump(training_config, f)

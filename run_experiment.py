@@ -9,8 +9,8 @@ import optuna
 from py3nvml.py3nvml import *
 
 from src.gpu_monitoring import GPUMonitor
-from src.preprocessing import CreateEmbeddingLookupTable
 from src.hpo_objective import objective
+from src.preprocessing import CreateEmbeddingLookupTable
 from src.utils import load_search_space, save_model_if_best
 
 # Example usage
@@ -43,6 +43,7 @@ if __name__ == "__main__":
             study_name=study_name,
             load_if_exists=True,
         )
+        study.set_user_attr("output_dir", output_dir)
         save_model_if_best_path = partial(save_model_if_best, output_dir)
         study.optimize(
             partial(objective, search_space=search_space),

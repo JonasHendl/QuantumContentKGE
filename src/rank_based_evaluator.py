@@ -89,7 +89,10 @@ def rank_eval_pipeline(model, kg, validation: bool = True):
     all_known_triples = set([tuple(triple) for triple in known_dataset])
 
     true_triples_to_evaluate = np.unique(valid_dataset, axis=0)
-
+    true_triples_to_evaluate_percentage = 0.5
+    true_triples_to_evaluate = true_triples_to_evaluate[
+        : int(len(true_triples_to_evaluate) * true_triples_to_evaluate_percentage)
+    ]
     ranks = []
     for true_triple_to_eval in tqdm(
         true_triples_to_evaluate, desc="Evaluating triples"

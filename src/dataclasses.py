@@ -1,6 +1,18 @@
-from typing import Any, Optional
+from typing import Any, Dict, Optional, get_type_hints
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
+from pykeen.sampling import BasicNegativeSampler, BernoulliNegativeSampler
+
+from src.loss_functions import binary_cross_entropy_loss, mean_squared_error
+
+loss_fns = {
+    "mean_squared_error": mean_squared_error,
+    "binary_cross_entropy_loss": binary_cross_entropy_loss,
+}
+negative_samplers = {
+    "basic": BasicNegativeSampler,
+    "bernoulli": BernoulliNegativeSampler,
+}
 
 
 class AggregationConfig(BaseModel):
@@ -8,22 +20,20 @@ class AggregationConfig(BaseModel):
 
 
 class TrainingConfig(BaseModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
     model: str
     init_weights_equally: bool
     percentage_subject_predicate: float
     strongly_entangling_layers: int
     dropout: float
     target_dim_digital: int
-    weights_path: Optional[str] = None  # ???
-
+    weights_path: Optional[str] = None
     epochs: int
     batch_size: int
     learning_rate: float
     loss_fn: str
-
     neg_per_pos_sample: int
-    negative_sampler: Any
-
+    negative_sampler: str
     look_up_file: dict[str, str]
     data_set_name: str
     base_line: Optional[str] = None
@@ -48,6 +58,7 @@ class SearchSpace(BaseModel):
     learning_rate_high: float
     loss_fn: list
 
+    negative_samplers: list[str]
     neg_per_pos_sample_low: int
     neg_per_pos_sample_high: int
 

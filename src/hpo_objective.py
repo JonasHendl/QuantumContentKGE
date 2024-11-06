@@ -1,7 +1,7 @@
-from src.utils import generate_output_path
 from src.dataclasses import TrainingConfig
-from pykeen.sampling import BernoulliNegativeSampler
 from src.quantum_training import run_trial
+from src.utils import generate_output_path
+
 
 def suggest_hyperparameters(trial, search_space):
     return {
@@ -42,6 +42,9 @@ def suggest_hyperparameters(trial, search_space):
             "dimensionality_reduction_model",
             search_space.dimensionality_reduction_models,
         ),
+        "negative_sampler": trial.suggest_categorical(
+            "negative_samplers", search_space.negative_samplers
+        ),
     }
 
 
@@ -63,6 +66,8 @@ def objective(trial, search_space):
             _is_relation=True,
         ),
     }
+    if search_space.model in ["stacking_quantum"]:
+        params["target_dim_digital"] = params["target_dim_digital"] * 2
     config = TrainingConfig(
         model=search_space.model,
         init_weights_equally=search_space.init_weights_equally,
@@ -76,7 +81,7 @@ def objective(trial, search_space):
         learning_rate=params["learning_rate"],
         loss_fn=params["loss_fn"],
         neg_per_pos_sample=params["neg_per_pos_sample"],
-        negative_sampler=BernoulliNegativeSampler,
+        negative_sampler=params["negative_sampler"],
         look_up_file=look_up_file,
         embedding_model_name=params["embedding_model_name"],
         dimensionality_reduction_model=params["dimensionality_reduction_model"],
