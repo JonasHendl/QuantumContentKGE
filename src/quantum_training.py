@@ -24,8 +24,8 @@ def run_trial(trial, config):
     for epoch in range(trainer.config.epochs):
         trainer.train_epoch(epoch, trial)
         if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
-            # metrics = trainer.report_rank_based_metrics(trial)["MR"]
-            intermediate_value = trainer.validate()
+            metrics = trainer.report_rank_based_metrics(trial)["MR"]
+            intermediate_value = metrics # trainer.validate()
             trial.report(intermediate_value, epoch)
             if intermediate_value < min(best_intermediate_value, 2):
                 best_intermediate_value = intermediate_value
@@ -40,7 +40,7 @@ def run_trial(trial, config):
                 raise optuna.TrialPruned()
     trial.set_user_attr("weights", trainer.model.weights.tolist())
     trial.set_user_attr("training_config", config.model_dump(mode="json"))
-    return trainer.validate()
+    return intermediate_value # metrics["MR"]
 
 
 def eval_epoch(epoch, max_epoch):
@@ -48,7 +48,7 @@ def eval_epoch(epoch, max_epoch):
         return False
     if epoch == max_epoch:
         return True
-    return epoch % 1 == 0
+    return epoch % 5 == 0
 
 
 def add_labels(triples, corrupt=False):

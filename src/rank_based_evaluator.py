@@ -65,6 +65,13 @@ def evaluate_model(model, triples, batch_size=5000):
     return scores
 
 
+def sample_for_fast_evaluation(array, n_triples=None) -> np.ndarray:
+    if n_triples is None or array.shape[0] < n_triples:
+        return array
+    rng = np.random.default_rng(seed=42)
+    return array[rng.choice(array.shape[0], size=n_triples, replace=False)]
+
+
 def rank_eval_pipeline(model, kg, validation: bool = True):
     logging.info("Executing ranked based evaluation pipeline. Caution: This is slow.")
     adjust_for_1_indexing = 1
@@ -89,10 +96,8 @@ def rank_eval_pipeline(model, kg, validation: bool = True):
     all_known_triples = set([tuple(triple) for triple in known_dataset])
 
     true_triples_to_evaluate = np.unique(valid_dataset, axis=0)
-    true_triples_to_evaluate_percentage = 0.5
-    true_triples_to_evaluate = true_triples_to_evaluate[
-        : int(len(true_triples_to_evaluate) * true_triples_to_evaluate_percentage)
-    ]
+    n_triples = 500
+    true_triples_to_evaluate = sample_for_fast_evaluation(true_triples_to_evaluate, n_triples)
     ranks = []
     for true_triple_to_eval in tqdm(
         true_triples_to_evaluate, desc="Evaluating triples"
@@ -101,13 +106,13 @@ def rank_eval_pipeline(model, kg, validation: bool = True):
         score = model.forward(
             np.expand_dims(true_triple_to_eval, axis=0), model.weights
         )[0]
+
+        n_evaluation_entities = 1000
+        evaluation_entities = sample_for_fast_evaluation(all_unique_entities, n_evaluation_entities)
         evaluation_triples = create_evaluation_triples(
-            true_triple_to_eval, all_unique_entities
+            true_triple_to_eval, evaluation_entities
         )
-        evaluation_triples_percentage = 1
-        evaluation_triples = evaluation_triples[
-            : int(len(evaluation_triples) * evaluation_triples_percentage)
-        ]
+
         evaluation_triples = filter_known_triples(
             evaluation_triples, all_known_triples
         )  # To calculate the filtered score
