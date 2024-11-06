@@ -10,9 +10,8 @@ from py3nvml.py3nvml import *
 
 from src.gpu_monitoring import GPUMonitor
 from src.hpo_objective import objective
-from src.preprocessing import CreateEmbeddingLookupTable
 from src.utils import load_search_space, save_model_if_best
-
+import argparse
 # Example usage
 if __name__ == "__main__":
 
@@ -26,15 +25,17 @@ if __name__ == "__main__":
     try:
         monitor.start()
         jax.config.update("jax_enable_x64", True)
-        search_space_path = os.path.join("./search_space.yaml")
+        parser = argparse.ArgumentParser(description="Run experiment for the given search space")
+        parser.add_argument("search_space_path", type=str, help="Path to the search space YAML file (default: ./search_space.yaml)", default="./search_space.yaml", nargs="?")
+        args = parser.parse_args()
+
+        search_space_path = args.search_space_path
         search_space = load_search_space(search_space_path)
-        _timestamp = datetime.now().strftime("%d_%H_%S")
-        study_name = f"{search_space.experiment_name}_{_timestamp}"
+        study_name = f"{search_space.experiment_name}"
 
         output_dir = os.path.join("outputs", study_name)
         search_space.out_put_folder = output_dir
         os.makedirs(output_dir, exist_ok=True)
-        CreateEmbeddingLookupTable(search_space).run()
         storage_name = os.path.join(output_dir, f"{study_name}.db")
         study = optuna.create_study(
             direction="minimize",
