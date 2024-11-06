@@ -120,6 +120,7 @@ def reduce_embeddings(dim_reducer, embeddings: list) -> np.ndarray:
     logging.info("Reducing dimensionality of embeddings...")
     return dim_reducer.transform(embeddings).tolist()
 
+
 def embed(texts: list[str], model_name: str, embedding_model: object) -> np.ndarray:
     model_type = MODEL_TYPE_LOOKUP.get(model_name, "sentence_transformer")
     if model_type == "sentence_transformer":
@@ -132,9 +133,7 @@ def embed(texts: list[str], model_name: str, embedding_model: object) -> np.ndar
             .numpy()
         )
     elif model_type == "huggingface":
-        logging.info(
-            f"Embedding with {model_name} (HuggingFace transformer model)..."
-        )
+        logging.info(f"Embedding with {model_name} (HuggingFace transformer model)...")
         tokenizer = embedding_model["tokenizer"]
         model = embedding_model["model"]
         batch_size = 16
@@ -160,18 +159,27 @@ def embed(texts: list[str], model_name: str, embedding_model: object) -> np.ndar
     else:
         raise ValueError("Unsupported embedding model type.")
 
-def embed_entities_or_relations(ids_to_nld: dict, model_name: str,  embedding_model: object) -> dict[int, np.ndarray]:
+
+def embed_entities_or_relations(
+    ids_to_nld: dict, model_name: str, embedding_model: object
+) -> dict[int, np.ndarray]:
     """Embeds entities or relations and returns their embeddings."""
     items = list(ids_to_nld.values())
-    embedded_vectors = embed(items, model_name,  embedding_model)
+    embedded_vectors = embed(items, model_name, embedding_model)
     return {id: embedded_vectors[idx] for idx, id in enumerate(ids_to_nld.keys())}
 
-def embed_for_all_models(ids_to_nld: dict[int, str], embedding_model_dicts: dict) -> dict[str, dict:[int, np.ndarray]]:
+
+def embed_for_all_models(
+    ids_to_nld: dict[int, str], embedding_model_dicts: dict
+) -> dict[str, dict : [int, np.ndarray]]:
     model_embedding_dict = {}
     for model_name in embedding_model_dicts.keys():
-        embeddings = embed_entities_or_relations(ids_to_nld, model_name,  embedding_model_dicts[model_name])
+        embeddings = embed_entities_or_relations(
+            ids_to_nld, model_name, embedding_model_dicts[model_name]
+        )
         model_embedding_dict[model_name] = embeddings
     return model_embedding_dict
+
 
 class CreateEmbeddingLookupTable:
 
@@ -189,14 +197,19 @@ class CreateEmbeddingLookupTable:
             config.embedding_model_names
         )
 
-
-    def reduce_embeddings(self, embeddings_dict: dict[int, np.ndarray], model_name: str, joint_embeddings: list[np.ndarray[np.ndarray]], _is_relation: bool):
+    def reduce_embeddings(
+        self,
+        embeddings_dict: dict[int, np.ndarray],
+        model_name: str,
+        joint_embeddings: list[np.ndarray[np.ndarray]],
+        _is_relation: bool,
+    ):
         """Reduces dimensionality of embeddings using PCA and UMAP, and saves the results."""
         for target_dim in tqdm(
-                range(
-                    self.search_space_config.target_dim_digital_low,
-                    self.search_space_config.target_dim_digital_high + 1,
-                )
+            range(
+                self.search_space_config.target_dim_digital_low,
+                self.search_space_config.target_dim_digital_high + 1,
+            )
         ):
             target_dim = 2**target_dim
             for method in self.dimensionality_reduction_models:
@@ -218,7 +231,9 @@ class CreateEmbeddingLookupTable:
                 unique_ids = list(embeddings_dict.keys())
 
                 reduced_embeddings = reduce_embeddings(dim_reducer, embeddings)
-                id_to_reduced_embed = {id: reduced_embeddings[idx] for idx, id in enumerate(unique_ids)}
+                id_to_reduced_embed = {
+                    id: reduced_embeddings[idx] for idx, id in enumerate(unique_ids)
+                }
                 self.save_reduced_embeddings(
                     output_path, id_to_reduced_embed, target_dim
                 )
@@ -234,7 +249,6 @@ class CreateEmbeddingLookupTable:
             )
         logging.info(f"Saved reduced embeddings for {model_name} to {output_path}")
 
-
     def run(self):
         ent_ids_to_nld = get_nlds(
             self.id_2_entity, nld_keys=self.search_space_config.nld_keys
@@ -243,8 +257,12 @@ class CreateEmbeddingLookupTable:
             self.id_2_relation, nld_keys=self.search_space_config.nld_keys
         )
 
-        entity_embeddings = embed_for_all_models(ent_ids_to_nld, self.embedding_model_dicts)
-        relation_embeddings = embed_for_all_models(rel_ids_to_nld, self.embedding_model_dicts)
+        entity_embeddings = embed_for_all_models(
+            ent_ids_to_nld, self.embedding_model_dicts
+        )
+        relation_embeddings = embed_for_all_models(
+            rel_ids_to_nld, self.embedding_model_dicts
+        )
 
         entity_train_unique_ids = get_unique_entities_ids(
             self.data_set.training.mapped_triples
@@ -253,11 +271,17 @@ class CreateEmbeddingLookupTable:
             self.data_set.training.mapped_triples
         )
 
-
         for model in self.embedding_model_dicts.keys():
-            ent_training_embeddings = [entity_embeddings[model][_id] for _id in entity_train_unique_ids]
-            rel_training_embeddings = [entity_embeddings[model][_id] for _id in relation_train_unique_ids]
+            ent_training_embeddings = [
+                entity_embeddings[model][_id] for _id in entity_train_unique_ids
+            ]
+            rel_training_embeddings = [
+                entity_embeddings[model][_id] for _id in relation_train_unique_ids
+            ]
             joint_embeddings = ent_training_embeddings + rel_training_embeddings
-            self.reduce_embeddings(entity_embeddings[model], model, joint_embeddings, _is_relation=False)
-            self.reduce_embeddings(relation_embeddings[model], model, joint_embeddings, _is_relation=True)
-
+            self.reduce_embeddings(
+                entity_embeddings[model], model, joint_embeddings, _is_relation=False
+            )
+            self.reduce_embeddings(
+                relation_embeddings[model], model, joint_embeddings, _is_relation=True
+            )

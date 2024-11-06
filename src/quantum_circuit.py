@@ -7,7 +7,7 @@ import numpy as np
 import pennylane as qml
 from jax import vmap
 from jaxlib.xla_extension import ArrayImpl
-from pennylane import AmplitudeEmbedding, MottonenStatePreparation, AmplitudeEmbedding
+from pennylane import AmplitudeEmbedding, MottonenStatePreparation
 from pennylane.measurements import ProbabilityMP
 
 from src.dataclasses import AggregationConfig
@@ -131,9 +131,7 @@ def batched_dot_product(subject_pred, object_):
 
 class QuantumSimulation:
 
-    def __init__(
-        self, config
-    ) -> None:
+    def __init__(self, config) -> None:
         self.model = config.model
         self.id_to_entity = read_json(config.look_up_file["entity"])
         self.id_to_relation = read_json(config.look_up_file["relation"])
@@ -144,7 +142,9 @@ class QuantumSimulation:
         self.aggregation_config = AggregationConfig(
             percentage_subject_predicate=config.percentage_subject_predicate
         )
-        self.max_wire = int(jnp.round(jnp.log2(config.target_dim_digital)).astype(jnp.int32))
+        self.max_wire = int(
+            jnp.round(jnp.log2(config.target_dim_digital)).astype(jnp.int32)
+        )
 
         logging.info(
             f"number of qubits w/o ancilla: {self.max_wire}, Target dim: {config.target_dim_digital}"
