@@ -88,7 +88,7 @@ def profile_memory(threshold_percentage=90):
 def dry_run_trial(config):
     trainer = QuantumTraining(config)
     logging.info("Dry run training starting ...")
-    trainer.train_epoch(1)
+    trainer.train_epoch(1, is_dry_run=True)
     logging.info("Dry run training complete!")
     metrics = rank_eval_pipeline(trainer.model, trainer.kg, validation=True, n_triples=1, n_evaluation_entities=5000)
     logging.info(f"Mean Rank:  {metrics['MR']}!")
@@ -206,7 +206,7 @@ class QuantumTraining:
         logging.info(f"Validation loss: {average_loss}")
         return average_loss
 
-    def train_epoch(self, epoch):
+    def train_epoch(self, epoch, is_dry_run: bool =False):
         epoch_loss = []
         data = corrupt_triples(self.train_data, self.config)
         batches = generate_batches(data, self.config.batch_size)
@@ -227,6 +227,8 @@ class QuantumTraining:
             self.model.weights = optax.apply_updates(weights, updates)
 
             epoch_loss.append(loss)
+            if is_dry_run:
+                break
         logging.info(f"Epoch {epoch}  Train loss: {np.mean(epoch_loss)}")
 
     def report_rank_based_metrics(self, trial):
