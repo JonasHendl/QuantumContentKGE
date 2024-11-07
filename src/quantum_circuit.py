@@ -64,7 +64,7 @@ def control(block, features, weights, max_wire, condition=True, ancilla_qubit=[0
     )()
 
 
-dev = qml.device("default.qubit.jax", wires=[*range(0,11)])
+dev = qml.device("default.qubit", wires=[*range(0,11)])
 
 
 def _dropout(weights, rate, rng_key):

@@ -1,3 +1,4 @@
+import hashlib
 import json
 import logging
 import os
@@ -285,3 +286,71 @@ class CreateEmbeddingLookupTable:
             self.reduce_embeddings(
                 relation_embeddings[model], model, joint_embeddings, _is_relation=True
             )
+
+
+
+
+class CreateVectorLookupTable:
+    def __init__(self, config):
+        self.config = config
+        self.data_set = get_dataset(dataset=config.data_set_name)
+        self.id_2_relation = read_json(f"look_up_files/{config.data_set_name}_relations.json")
+        self.id_2_entity = read_json(f"look_up_files/{config.data_set_name}_entities.json")
+
+    def id_to_vector(self, id_number: int, dimensions: int, min_val: float = -1.0, max_val: float = 1.0) -> np.ndarray:
+        """Convert an integer ID to a unique n-dimensional vector."""
+        id_bytes = str(id_number).encode('utf-8')
+        hash_obj = hashlib.sha256(id_bytes)
+        hash_bytes = hash_obj.digest()
+        seed = int.from_bytes(hash_bytes[:4], byteorder='big')
+        rng = np.random.default_rng(seed)
+        return rng.uniform(min_val, max_val, dimensions)
+
+    def create_vectors_for_ids(self, ids: list, dimensions: int) -> Dict[int, list]:
+        """Create vectors for a list of IDs."""
+        return {id_: self.id_to_vector(id_, dimensions).tolist() for id_ in ids}
+
+    def save_vectors(self, output_path: str, id_to_vector: Dict[int, list]):
+        """Save vectors as JSON."""
+        with open(output_path, "w") as outfile:
+            json.dump(id_to_vector, outfile)
+        logging.info(f"Saved vectors to {output_path}")
+
+    def run(self):
+        # Get all unique IDs
+        entity_ids = list(self.id_2_entity.keys())
+        relation_ids = list(self.id_2_relation.keys())
+
+        # Convert string IDs to integers
+        entity_ids = [int(id_) for id_ in entity_ids]
+        relation_ids = [int(id_) for id_ in relation_ids]
+
+        # Generate vectors for different dimensions
+        for dim_power in range(
+                self.config.target_dim_digital_low,
+                self.config.target_dim_digital_high + 1
+        ):
+            dimensions = 2 ** dim_power
+            logging.info(f"Generating {dimensions}-dimensional vectors...")
+
+            # Create vectors for entities
+            entity_vectors = self.create_vectors_for_ids(entity_ids, dimensions)
+            output_path = generate_output_path(
+                self.config,
+                "id2vec",  # Using a single model name since we're not using different embedding models
+                "direct",  # No reduction method needed
+                dimensions,
+                _is_relation=False
+            )
+            self.save_vectors(output_path, entity_vectors)
+
+            # Create vectors for relations
+            relation_vectors = self.create_vectors_for_ids(relation_ids, dimensions)
+            output_path = generate_output_path(
+                self.config,
+                "id2vec",
+                "direct",
+                dimensions,
+                _is_relation=True
+            )
+            self.save_vectors(output_path, relation_vectors)

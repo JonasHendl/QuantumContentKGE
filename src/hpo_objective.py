@@ -1,8 +1,46 @@
 from src.dataclasses import TrainingConfig
-from src.quantum_training import run_trial
+from src.quantum_training import run_trial, dry_run_trial
 from src.utils import generate_output_path
 
-
+def generate_look_up_file_path(search_space, params)->dict[str, str]:
+    return {
+        "entity": generate_output_path(
+            search_space,
+            params["embedding_model_name"],
+            params["dimensionality_reduction_model"],
+            params["target_dim_digital"],
+            _is_relation=False,
+        ),
+        "relation": generate_output_path(
+            search_space,
+            params["embedding_model_name"],
+            params["dimensionality_reduction_model"],
+            params["target_dim_digital"],
+            _is_relation=True,
+        ),
+    }
+def init_training_config(search_space, params):
+    look_up_file = generate_look_up_file_path(search_space, params)
+    return TrainingConfig(
+        model=search_space.model,
+        init_weights_equally=search_space.init_weights_equally,
+        percentage_subject_predicate=search_space.percentage_subject_predicate,
+        strongly_entangling_layers=params["strongly_entangling_layers"],
+        dropout=params["dropout"],
+        target_dim_digital=params["target_dim_digital"],
+        weights_path=search_space.weights_path,
+        epochs=search_space.epochs,
+        batch_size=params["batch_size"],
+        learning_rate=params["learning_rate"],
+        loss_fn=params["loss_fn"],
+        neg_per_pos_sample=params["neg_per_pos_sample"],
+        negative_sampler=params["negative_sampler"],
+        look_up_file=look_up_file,
+        embedding_model_name=params["embedding_model_name"],
+        dimensionality_reduction_model=params["dimensionality_reduction_model"],
+        data_set_name=search_space.data_set_name,
+        base_line=search_space.base_line,
+    )
 def suggest_hyperparameters(trial, search_space):
     return {
         "target_dim_digital": 2
@@ -47,45 +85,27 @@ def suggest_hyperparameters(trial, search_space):
         ),
     }
 
+def suggest_max_params(search_space):
+    return {
+        "target_dim_digital": 2 ** search_space.target_dim_digital_high,
+        "strongly_entangling_layers": search_space.strongly_entangling_layers_high,
+        "batch_size": 2 ** search_space.batch_size_high,
+        "learning_rate": search_space.learning_rate_high,
+        "dropout": search_space.dropout_low, # We to have the most operations, so the least dropout
+        "neg_per_pos_sample": search_space.neg_per_pos_sample_low, # This just increases how many batches we have to iterate over
+        "loss_fn": search_space.loss_fn[0],
+        "embedding_model_name": search_space.embedding_model_names[0],
+        "dimensionality_reduction_model": search_space.dimensionality_reduction_models[0],
+        "negative_sampler": search_space.negative_samplers[0]
+    }
 
 def objective(trial, search_space):
     params = suggest_hyperparameters(trial, search_space)
-    look_up_file = {
-        "entity": generate_output_path(
-            search_space,
-            params["embedding_model_name"],
-            params["dimensionality_reduction_model"],
-            params["target_dim_digital"],
-            _is_relation=False,
-        ),
-        "relation": generate_output_path(
-            search_space,
-            params["embedding_model_name"],
-            params["dimensionality_reduction_model"],
-            params["target_dim_digital"],
-            _is_relation=True,
-        ),
-    }
-    if search_space.model in ["stacking_quantum"]:
-        params["target_dim_digital"] = params["target_dim_digital"] * 2
-    config = TrainingConfig(
-        model=search_space.model,
-        init_weights_equally=search_space.init_weights_equally,
-        percentage_subject_predicate=search_space.percentage_subject_predicate,
-        strongly_entangling_layers=params["strongly_entangling_layers"],
-        dropout=params["dropout"],
-        target_dim_digital=params["target_dim_digital"],
-        weights_path=search_space.weights_path,
-        epochs=search_space.epochs,
-        batch_size=params["batch_size"],
-        learning_rate=params["learning_rate"],
-        loss_fn=params["loss_fn"],
-        neg_per_pos_sample=params["neg_per_pos_sample"],
-        negative_sampler=params["negative_sampler"],
-        look_up_file=look_up_file,
-        embedding_model_name=params["embedding_model_name"],
-        dimensionality_reduction_model=params["dimensionality_reduction_model"],
-        data_set_name=search_space.data_set_name,
-        base_line=search_space.base_line,
-    )
+    config = init_training_config(search_space, params)
     return run_trial(trial, config)
+
+
+def dryrun_w_max_param_config(search_space):
+    params = suggest_max_params(search_space)
+    config = init_training_config(search_space, params)
+    return dry_run_trial(config)

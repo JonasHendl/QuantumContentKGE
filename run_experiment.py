@@ -9,7 +9,8 @@ import optuna
 from py3nvml.py3nvml import *
 
 from src.gpu_monitoring import GPUMonitor
-from src.hpo_objective import objective
+from src.hpo_objective import objective, dryrun_w_max_param_config
+from src.quantum_training import dry_run_trial
 from src.utils import load_search_space, save_model_if_best
 import argparse
 # Example usage
@@ -36,6 +37,7 @@ if __name__ == "__main__":
         output_dir = os.path.join("outputs", study_name)
         search_space.out_put_folder = output_dir
         os.makedirs(output_dir, exist_ok=True)
+        dryrun_w_max_param_config(search_space)
         storage_name = os.path.join(output_dir, f"{study_name}.db")
         study = optuna.create_study(
             direction="minimize",
@@ -54,7 +56,7 @@ if __name__ == "__main__":
         joblib.dump(study, os.path.join(output_dir, "study.pkl"))
         logging.info(f"Best trial: {study.best_trial.params}")
         # Your training code here
-        time.sleep(3600)  # Run for 1 hour
+        time.sleep(360)  # Run for 1 hour
 
     finally:
         monitor.stop()

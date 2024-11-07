@@ -9,31 +9,41 @@ readme = "README.md"
 python = "^3.10"
 jupyter = "^1.0.0"
 pandas = "^2.1.3"
-torch = { version = "2.2.1+cu121", source = "torch" }
-torchvision = { version = "^0", source="torch"}
 python-dotenv = "^1.0.1"
 cryptography = "^43.0.3"
 qiskit = "^1.0.2"
 qiskit-machine-learning = "^0.7.2"
-pennylane = "^0.35.1"
-sentence-transformers = "^2.7.0"
+pennylane = "^0.39.0"
+sentence-transformers = "^3.2.1"
 umap-learn = "^0.5.6"
 black = {extras = ["jupyter"], version = "^24.4.2"}
-pykeen = "^1.10.2"
 scikit-learn = "^1.4.2"
 strawberryfields = "^0.23.0"
 pydantic = "^2.7.4"
-jaxlib = {url = "https://storage.googleapis.com/jax-releases/cuda12/jaxlib-0.4.28+cuda12.cudnn89-cp311-cp311-manylinux2014_x86_64.whl"}
-jax = "^0.4.28"
-optax = "^0.2.2"
 tensorboard = "^2.17.1"
 optuna = "^4.0.0"
-optuna-dashboard = "^0.16.2"
-numpy = "1.26.4"
+optuna-dashboard = "^0.17"
+numpy = "^2.0.0"
 mysql-connector-python = "^9.0.0"
 py3nvml = "^0.2.7"
 
-
+# Platform-specific dependencies combined into single declarations
+jax = [
+    #{extras = ["cuda12-local"], version = "0.4.28", platform = "linux"},
+    {version = "0.4.28", platform = "win32"}
+]
+jaxlib = [
+    #{url = "https://storage.googleapis.com/jax-releases/cuda12/jaxlib-0.4.28+cuda12.cudnn89-cp311-cp311-manylinux2014_x86_64.whl", platform = "linux"},
+    {version = "0.4.28", platform = "win32"}
+]
+torch = [
+    #{version = "2.2.1+cu121", source = "torch", platform = "linux"},
+    {version = "^2", platform = "win32"}
+]
+torchvision = "*"
+#torchvision = {version = "^0.17.1+cu121", source = "torch", platform = "linux"}
+#nvidia-cudnn-cu12 = {version = "8.9.2.26", platform = "linux"} #was 8.9.7.29
+matplotlib = "^3.9.2"
 
 [tool.poetry.group.dev.dependencies]
 pykeen = "^1.10.2"
@@ -42,8 +52,6 @@ isort = "^5.13.2"
 [build-system]
 requires = ["poetry-core"]
 build-backend = "poetry.core.masonry.api"
-
-
 
 [[tool.poetry.source]]
 name = "torch"
