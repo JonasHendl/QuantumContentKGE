@@ -14,18 +14,22 @@ from src.utils import read_json
 from typing import Tuple, Optional
 import math
 
+
 def additive_aggregation(inputs, config: AggregationConfig = None):
     subject_predicate = jnp.add(inputs[:, 0, :], inputs[:, 1, :])
     object_ = inputs[:, -1, :]
     return subject_predicate, object_
 
+
 def no_aggregation(inputs, config: AggregationConfig = None):
     return inputs[:, 0, :], inputs[:, 2, :]
+
 
 def stacking_aggregation(inputs, config: AggregationConfig = None):
     subject_predicate = jnp.concatenate((inputs[:, 1, :], inputs[:, 0, :]), axis=1)
     object_predicate = jnp.concatenate((inputs[:, 1, :], inputs[:, 2, :]), axis=1)
     return subject_predicate, object_predicate
+
 
 def scaled_additive_aggregation(inputs, config: AggregationConfig):
     scaled_input_0 = config.percentage_subject_predicate * inputs[:, 0, :]
@@ -51,13 +55,11 @@ def initialize_weights(config, max_wire: int, key: int = 0) -> ArrayImpl:
         return jnp.load(config.weights_path)
 
     n_layers = config.strongly_entangling_layers
-    shape = qml.StronglyEntanglingLayers.shape(
-        n_layers=n_layers, n_wires=max_wire
-    )
+    shape = qml.StronglyEntanglingLayers.shape(n_layers=n_layers, n_wires=max_wire)
     return jax.random.normal(jax.random.PRNGKey(key), shape)
 
 
-def identity_initialize_weights(config, max_wire: int, key: int=0):
+def identity_initialize_weights(config, max_wire: int, key: int = 0):
     """
     Initialize weights using identity blocks.
 
@@ -76,10 +78,11 @@ def identity_initialize_weights(config, max_wire: int, key: int=0):
         total_layers=config.strongly_entangling_layers,
         n_wires=max_wire,
         prng_key=jax.random.PRNGKey(key),
-        weights_path=config.weights_path
+        weights_path=config.weights_path,
     )
 
     return weights
+
 
 initialization_fns = {
     "identity": identity_initialize_weights,
@@ -112,7 +115,7 @@ def control(block, features, weights, max_wire, condition=True, ancilla_qubit=[0
     )()
 
 
-dev = qml.device("default.qubit", wires=[*range(0,11)])
+dev = qml.device("default.qubit", wires=[*range(0, 11)])
 
 
 def _dropout(weights, rate, rng_key):
@@ -170,6 +173,7 @@ def _sort_embeddings(id_to_embedding):
     embeddings = jnp.array(list(id_to_embedding.values()))
     sorted_indices = jnp.argsort(ids)
     return ids[sorted_indices], embeddings[sorted_indices]
+
 
 @jax.jit
 def batched_dot_product(subject_pred, object_):
@@ -235,10 +239,10 @@ def determine_block_structure(total_layers: int, n_wires: int) -> Tuple[int, int
 
 
 def initialize_identity_blocks(
-        total_layers: int,
-        n_wires: int,
-        prng_key: jax.random.PRNGKey,
-        weights_path: Optional[str] = None
+    total_layers: int,
+    n_wires: int,
+    prng_key: jax.random.PRNGKey,
+    weights_path: Optional[str] = None,
 ) -> jnp.ndarray:
     """
     Initialize weights for StronglyEntanglingLayers using the identity block strategy.
@@ -253,30 +257,30 @@ def initialize_identity_blocks(
     Returns:
         Array of initialized weights
     """
-    logging.info(f"Initializing weights using identity blocks with {total_layers} layers")
+    logging.info(
+        f"Initializing weights using identity blocks with {total_layers} layers"
+    )
     if weights_path is not None:
         return jnp.load(weights_path)
 
     # Determine block structure
-    n_blocks, layers_per_block, remaining_layers = determine_block_structure(total_layers, n_wires)
+    n_blocks, layers_per_block, remaining_layers = determine_block_structure(
+        total_layers, n_wires
+    )
 
     # Split PRNG key for different random operations
     key1, key2, key3 = jax.random.split(prng_key, 3)
 
     # Get shapes
     block_shape = qml.StronglyEntanglingLayers.shape(
-        n_layers=layers_per_block,
-        n_wires=n_wires
+        n_layers=layers_per_block, n_wires=n_wires
     )
 
     def initialize_single_block(key: jax.random.PRNGKey) -> jnp.ndarray:
         # Initialize first half of the block randomly
         key1, key2 = jax.random.split(key)
         first_half = jax.random.uniform(
-            key1,
-            shape=block_shape,
-            minval=-jnp.pi,
-            maxval=jnp.pi
+            key1, shape=block_shape, minval=-jnp.pi, maxval=jnp.pi
         )
 
         # Initialize second half to be the inverse of the first half
@@ -295,18 +299,18 @@ def initialize_identity_blocks(
     # Handle remaining layers (if any)
     if remaining_layers > 0:
         remaining_shape = qml.StronglyEntanglingLayers.shape(
-            n_layers=remaining_layers,
-            n_wires=n_wires
+            n_layers=remaining_layers, n_wires=n_wires
         )
         remaining_weights = jax.random.uniform(
             key3,
             shape=remaining_shape,
             minval=-jnp.pi / 4,  # Using smaller range for remaining layer
-            maxval=jnp.pi / 4
+            maxval=jnp.pi / 4,
         )
         blocks.append(remaining_weights)
 
     return jnp.concatenate(blocks)
+
 
 class QuantumSimulation:
     def __init__(self, config) -> None:
@@ -324,7 +328,9 @@ class QuantumSimulation:
         self.max_wire = int(
             jnp.round(jnp.log2(config.target_dim_digital)).astype(jnp.int32)
         )
-        initialization_fn = initialization_fns.get(config.init_weights_equally, identity_initialize_weights)
+        initialization_fn = initialization_fns.get(
+            config.init_weights_equally, identity_initialize_weights
+        )
         self.weights = self.initialize_head_tail_weights(initialization_fn)
 
         self.sorted_ids, self.sorted_embeddings = _sort_embeddings(self.id_to_entity)
@@ -360,7 +366,9 @@ class QuantumSimulation:
     ) -> ArrayImpl:
         """Inputs shape batch_size, 3"""
 
-        inputs = ids_to_embeddings(inputs, self.map_entity_id_to_embedding, self.map_relation_id_to_embedding)
+        inputs = ids_to_embeddings(
+            inputs, self.map_entity_id_to_embedding, self.map_relation_id_to_embedding
+        )
 
         subject_predicate, object_ = self.aggregation_fn(
             inputs, config=self.aggregation_config

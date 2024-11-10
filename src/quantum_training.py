@@ -11,17 +11,14 @@ from src.dataclasses import TrainingConfig, loss_fns, negative_samplers
 from src.quantum_circuit import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
 import time
+
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
 )
 import logging
 
 
-
-
-
-
-#@profile_memory(threshold_percentage=20)
+# @profile_memory(threshold_percentage=20)
 def dry_run_trial(config):
     trainer = QuantumTraining(config)
     starting_time = time.time()
@@ -46,7 +43,7 @@ def run_trial(trial, config):
     # metrics = trainer.report_rank_based_metrics(trial)
     for epoch in range(trainer.config.epochs):
         trainer.train_epoch(epoch)
-        #if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
+        # if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
         _metrics = trainer.report_rank_based_metrics(trial)["MR"]
         intermediate_value = _metrics  # trainer.validate()
         trial.report(intermediate_value, epoch)

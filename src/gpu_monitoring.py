@@ -13,6 +13,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import torch
 
+
 def profile_memory(threshold_percentage=90):
     """
     Decorator to profile memory usage of a function.
@@ -91,6 +92,7 @@ def profile_memory(threshold_percentage=90):
         return wrapper
 
     return decorator
+
 
 class GPUMonitor:
     def __init__(
