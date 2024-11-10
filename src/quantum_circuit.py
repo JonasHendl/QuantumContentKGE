@@ -3,7 +3,6 @@ from functools import partial
 
 import jax
 import jax.numpy as jnp
-import numpy as np
 import pennylane as qml
 from jax import vmap
 from jaxlib.xla_extension import ArrayImpl
@@ -12,23 +11,21 @@ from pennylane.measurements import ProbabilityMP
 
 from src.dataclasses import AggregationConfig
 from src.utils import read_json
-
+from typing import Tuple, Optional
+import math
 
 def additive_aggregation(inputs, config: AggregationConfig = None):
     subject_predicate = jnp.add(inputs[:, 0, :], inputs[:, 1, :])
     object_ = inputs[:, -1, :]
     return subject_predicate, object_
 
-
 def no_aggregation(inputs, config: AggregationConfig = None):
     return inputs[:, 0, :], inputs[:, 2, :]
-
 
 def stacking_aggregation(inputs, config: AggregationConfig = None):
     subject_predicate = jnp.concatenate((inputs[:, 1, :], inputs[:, 0, :]), axis=1)
     object_predicate = jnp.concatenate((inputs[:, 1, :], inputs[:, 2, :]), axis=1)
     return subject_predicate, object_predicate
-
 
 def scaled_additive_aggregation(inputs, config: AggregationConfig):
     scaled_input_0 = config.percentage_subject_predicate * inputs[:, 0, :]
@@ -37,6 +34,57 @@ def scaled_additive_aggregation(inputs, config: AggregationConfig):
     object_ = inputs[:, -1, :]
     return subject_predicate, object_
 
+
+def initialize_weights(config, max_wire: int, key: int = 0) -> ArrayImpl:
+    """
+    Initialize weights for quantum circuit layers.
+
+    Args:
+        config: Configuration object containing weights_path and strongly_entangling_layers
+        max_wire: Maximum number of quantum wires
+        key: Random number generator key
+
+    Returns:
+        ArrayImpl: Initialized weights array
+    """
+    if config.weights_path is not None:
+        return jnp.load(config.weights_path)
+
+    n_layers = config.strongly_entangling_layers
+    shape = qml.StronglyEntanglingLayers.shape(
+        n_layers=n_layers, n_wires=max_wire
+    )
+    return jax.random.normal(jax.random.PRNGKey(key), shape)
+
+
+def identity_initialize_weights(config, max_wire: int, key: int=0):
+    """
+    Initialize weights using identity blocks.
+
+    Args:
+        config: Configuration object containing weights_path and strongly_entangling_layers
+        max_wire: Maximum number of quantum wires
+        key: Random number generator key (default: 0)
+
+    Returns:
+        ArrayImpl: Initialized weights array using identity blocks
+    """
+    if config.weights_path is not None:
+        return jnp.load(config.weights_path)
+
+    weights = initialize_identity_blocks(
+        total_layers=config.strongly_entangling_layers,
+        n_wires=max_wire,
+        prng_key=jax.random.PRNGKey(key),
+        weights_path=config.weights_path
+    )
+
+    return weights
+
+initialization_fns = {
+    "identity": identity_initialize_weights,
+    "random": initialize_weights,
+}
 
 aggregation_fns = {
     "stacking_quantum": stacking_aggregation,
@@ -123,15 +171,146 @@ def _sort_embeddings(id_to_embedding):
     sorted_indices = jnp.argsort(ids)
     return ids[sorted_indices], embeddings[sorted_indices]
 
-
+@jax.jit
 def batched_dot_product(subject_pred, object_):
     # Element-wise multiplication and sum over the 'values' axis
     return jnp.sum(subject_pred * object_, axis=1)
 
 
-class QuantumSimulation:
+def ids_to_embeddings(inputs, map_entity_id_to_embedding, map_relation_id_to_embedding):
+    inputs_embeddings = _get_embeddings_ent(
+        inputs[:, [0, 2]], map_entity_id_to_embedding
+    )
+    relation_embeddings = _get_embeddings_rel(
+        inputs[:, 1], map_relation_id_to_embedding
+    )
 
+    inputs_embeddings = jnp.concatenate(
+        (
+            inputs_embeddings[:, :1, :],
+            relation_embeddings[:, None, :],
+            inputs_embeddings[:, 1:, :],
+        ),
+        axis=1,
+    )
+    return inputs_embeddings
+
+
+def determine_block_structure(total_layers: int, n_wires: int) -> Tuple[int, int, int]:
+    """
+    Determine the optimal number of blocks and layers per block, handling odd numbers of layers.
+
+    Args:
+        total_layers: Total number of layers in the circuit
+        n_wires: Number of qubits
+
+    Returns:
+        Tuple of (n_blocks, layers_per_block, remaining_layers)
+    """
+    # Minimum layers needed per half block for entanglement
+    min_layers_per_half_block = max(2, n_wires // 4)
+
+    # Maximum layers per half block to avoid approaching 2-designs
+    max_layers_per_half_block = max(3, int(2 * math.log2(n_wires)))
+
+    # Target layers per half block
+    target_layers = (min_layers_per_half_block + max_layers_per_half_block) // 2
+
+    # Calculate number of complete blocks possible
+    n_blocks = total_layers // (2 * target_layers)
+    n_blocks = max(1, n_blocks)
+
+    # Calculate layers per block and remaining layers
+    if n_blocks == 1:
+        # Special case: if we only have one block, divide layers almost equally
+        layers_per_block = total_layers // 2
+        remaining_layers = total_layers % 2
+    else:
+        # Multiple blocks case
+        layers_per_block = (total_layers - 1) // (2 * n_blocks)
+        total_block_layers = 2 * n_blocks * layers_per_block
+        remaining_layers = total_layers - total_block_layers
+
+    return n_blocks, layers_per_block, remaining_layers
+
+
+def initialize_identity_blocks(
+        total_layers: int,
+        n_wires: int,
+        prng_key: jax.random.PRNGKey,
+        weights_path: Optional[str] = None
+) -> jnp.ndarray:
+    """
+    Initialize weights for StronglyEntanglingLayers using the identity block strategy.
+    Handles odd numbers of layers by adding a randomly initialized layer at the end.
+
+    Args:
+        total_layers: Total number of layers in the circuit
+        n_wires: Number of qubits
+        prng_key: JAX PRNG key for random initialization
+        weights_path: Optional path to load pre-saved weights
+
+    Returns:
+        Array of initialized weights
+    """
+    logging.info(f"Initializing weights using identity blocks with {total_layers} layers")
+    if weights_path is not None:
+        return jnp.load(weights_path)
+
+    # Determine block structure
+    n_blocks, layers_per_block, remaining_layers = determine_block_structure(total_layers, n_wires)
+
+    # Split PRNG key for different random operations
+    key1, key2, key3 = jax.random.split(prng_key, 3)
+
+    # Get shapes
+    block_shape = qml.StronglyEntanglingLayers.shape(
+        n_layers=layers_per_block,
+        n_wires=n_wires
+    )
+
+    def initialize_single_block(key: jax.random.PRNGKey) -> jnp.ndarray:
+        # Initialize first half of the block randomly
+        key1, key2 = jax.random.split(key)
+        first_half = jax.random.uniform(
+            key1,
+            shape=block_shape,
+            minval=-jnp.pi,
+            maxval=jnp.pi
+        )
+
+        # Initialize second half to be the inverse of the first half
+        second_half = -first_half
+
+        # Combine both halves
+        return jnp.concatenate([first_half, second_half])
+
+    # Initialize all blocks
+    blocks = []
+    for i in range(n_blocks):
+        key1, key2 = jax.random.split(key1)
+        block = initialize_single_block(key2)
+        blocks.append(block)
+
+    # Handle remaining layers (if any)
+    if remaining_layers > 0:
+        remaining_shape = qml.StronglyEntanglingLayers.shape(
+            n_layers=remaining_layers,
+            n_wires=n_wires
+        )
+        remaining_weights = jax.random.uniform(
+            key3,
+            shape=remaining_shape,
+            minval=-jnp.pi / 4,  # Using smaller range for remaining layer
+            maxval=jnp.pi / 4
+        )
+        blocks.append(remaining_weights)
+
+    return jnp.concatenate(blocks)
+
+class QuantumSimulation:
     def __init__(self, config) -> None:
+        self.config = config
         self.model = config.model
         self.id_to_entity = read_json(config.look_up_file["entity"])
         self.id_to_relation = read_json(config.look_up_file["relation"])
@@ -145,11 +324,8 @@ class QuantumSimulation:
         self.max_wire = int(
             jnp.round(jnp.log2(config.target_dim_digital)).astype(jnp.int32)
         )
-
-        logging.info(
-            f"number of qubits w/o ancilla: {self.max_wire}, Target dim: {config.target_dim_digital}"
-        )
-        self.weights = self._initialize_weights(config)
+        initialization_fn = initialization_fns.get(config.init_weights_equally, identity_initialize_weights)
+        self.weights = self.initialize_head_tail_weights(initialization_fn)
 
         self.sorted_ids, self.sorted_embeddings = _sort_embeddings(self.id_to_entity)
         self.sorted_relation_ids, self.sorted_relation_embeddings = _sort_embeddings(
@@ -166,54 +342,25 @@ class QuantumSimulation:
             sorted_ids=self.sorted_relation_ids,
             sorted_embeddings=self.sorted_relation_embeddings,
         )
-
-    def _initialize_weights(self, config):
-        if config.weights_path is not None:
-            return jnp.load(config.weights_path)
-        n_layers = config.strongly_entangling_layers
-        shape = qml.StronglyEntanglingLayers.shape(
-            n_layers=n_layers, n_wires=self.max_wire
+        logging.info(
+            f"number of qubits w/o ancilla: {self.max_wire}, Target dim: {config.target_dim_digital}"
         )
-        head_weights = jax.random.normal(jax.random.PRNGKey(0), shape)
-        if config.init_weights_equally:
-            tail_weights = head_weights
+
+    def initialize_head_tail_weights(self, init_func) -> ArrayImpl:
+        weights = init_func(self.config, self.max_wire, key=0)
+        if self.config.init_weights_equally:
+            tail_weights = head_weights = weights
         else:
-            tail_weights = jax.random.normal(jax.random.PRNGKey(1), shape)
+            head_weights = weights
+            tail_weights = init_func(self.config, self.max_wire, key=1)
         return jnp.concatenate((head_weights, tail_weights))
-
-    def ids_to_embeddings(self, inputs):
-        inputs_embeddings = _get_embeddings_ent(
-            inputs[:, [0, 2]], self.map_entity_id_to_embedding
-        )
-        relation_embeddings = _get_embeddings_rel(
-            inputs[:, 1], self.map_relation_id_to_embedding
-        )
-
-        inputs_embeddings = jnp.concatenate(
-            (
-                inputs_embeddings[:, :1, :],
-                relation_embeddings[:, None, :],
-                inputs_embeddings[:, 1:, :],
-            ),
-            axis=1,
-        )
-        return inputs_embeddings
-
-    def ids_to_expanded_ids(self, inputs):
-        vector_length = self.max_wire
-        """ does not make sense with MottonenStatePreparation because it expects a real valued vector.
-        With just an ID we only have a single natural number, not a vector.
-        """
 
     def forward(
         self, inputs: ArrayImpl, weights, dropout=0.0, rng_keys=jax.random.PRNGKey(0)
     ) -> ArrayImpl:
         """Inputs shape batch_size, 3"""
-        if self.id_baseline:
-            inputs = self.ids_to_expanded_ids(inputs)
 
-        else:
-            inputs = self.ids_to_embeddings(inputs)
+        inputs = ids_to_embeddings(inputs, self.map_entity_id_to_embedding, self.map_relation_id_to_embedding)
 
         subject_predicate, object_ = self.aggregation_fn(
             inputs, config=self.aggregation_config

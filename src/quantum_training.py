@@ -6,120 +6,64 @@ import numpy as np
 import optax
 import optuna
 from pykeen.datasets import get_dataset
-import time
-
+from src.gpu_monitoring import profile_memory
 from src.dataclasses import TrainingConfig, loss_fns, negative_samplers
 from src.quantum_circuit import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
-
+import time
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
 )
-from functools import wraps
 import logging
 
 
-def profile_memory(threshold_percentage=90):
-    """
-    Decorator to profile memory usage of a function.
 
-    Args:
-        threshold_percentage (int): Percentage of available memory that triggers a warning
 
-    Usage:
-        @profile_memory(threshold_percentage=90)
-        def my_function(arg1, arg2, ...):
-            ...
-    """
 
-    def decorator(func):
-        @wraps(func)
-        def wrapper(*args, **kwargs):
-            # Get initial memory stats
-            initial_mem = jax.devices()[0].memory_stats()
-            start_time = time.time()
 
-            # Run function
-            result = func(*args, **kwargs)
-
-            # Force compilation and execution if result is a JAX array
-            if hasattr(result, 'block_until_ready'):
-                result.block_until_ready()
-
-            # Get final memory stats
-            final_mem = jax.devices()[0].memory_stats()
-            end_time = time.time()
-
-            # Calculate memory info
-            try:
-                memory_info = {
-                    "initial_memory": initial_mem['peak_utilized_bytes'],
-                    "final_memory": final_mem['peak_utilized_bytes'],
-                    "memory_increase": final_mem['peak_utilized_bytes'] - initial_mem['peak_utilized_bytes'],
-                    "execution_time": end_time - start_time
-                }
-
-                # Log memory usage
-                logging.info(f"\nMemory profile for {func.__name__}:")
-                logging.info(f"Initial memory: {memory_info['initial_memory'] / 1e9:.2f} GB")
-                logging.info(f"Final memory: {memory_info['final_memory'] / 1e9:.2f} GB")
-                logging.info(f"Memory increase: {memory_info['memory_increase'] / 1e9:.2f} GB")
-                logging.info(f"Execution time: {memory_info['execution_time']:.2f} seconds")
-
-                # Check against threshold
-                device_memory = jax.devices()[0].memory_stats()
-                total_memory = device_memory['bytes_in_use']
-                if memory_info['final_memory'] > (threshold_percentage / 100) * total_memory:
-                    logging.warning(
-                        f"Function {func.__name__} used {memory_info['final_memory'] / 1e9:.2f} GB, "
-                        f"which is more than {threshold_percentage}% of available memory"
-                    )
-            except Exception as e:
-                logging.error(f"Error profiling memory: {e}. Perhaps you aren't running on GPU so memory stats are not available.")
-                memory_info = None
-
-            return result, memory_info
-
-        return wrapper
-
-    return decorator
-
-@profile_memory(threshold_percentage=10)
+#@profile_memory(threshold_percentage=20)
 def dry_run_trial(config):
     trainer = QuantumTraining(config)
+    starting_time = time.time()
     logging.info("Dry run training starting ...")
     trainer.train_epoch(1, is_dry_run=True)
     logging.info("Dry run training complete!")
-    metrics = rank_eval_pipeline(trainer.model, trainer.kg, validation=True, n_triples=1, n_evaluation_entities=5000)
+    logging.info(f"Time taken for dry run: {time.time() - starting_time}")
+    metrics = rank_eval_pipeline(
+        trainer.model,
+        trainer.kg,
+        validation=True,
+        n_triples=1,
+        n_evaluation_entities=200,
+    )
     logging.info(f"Mean Rank:  {metrics['MR']}!")
+
 
 def run_trial(trial, config):
     trainer = QuantumTraining(config)
-    best_intermediate_value= intermediate_value = 200
+    best_intermediate_value = intermediate_value = 200
     trial.set_user_attr("training_config", config.model_dump())
     # metrics = trainer.report_rank_based_metrics(trial)
     for epoch in range(trainer.config.epochs):
         trainer.train_epoch(epoch)
-        if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
-            _metrics = trainer.report_rank_based_metrics(trial)["MR"]
-            intermediate_value = _metrics # trainer.validate()
-            trial.report(intermediate_value, epoch)
-            if intermediate_value < best_intermediate_value:
-                best_intermediate_value = intermediate_value
-                trial.set_user_attr(
-                    "best_intermediate_value", (best_intermediate_value, epoch)
-                )
-                trial.set_user_attr("weights", trainer.model.weights.tolist())
+        #if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
+        _metrics = trainer.report_rank_based_metrics(trial)["MR"]
+        intermediate_value = _metrics  # trainer.validate()
+        trial.report(intermediate_value, epoch)
+        if intermediate_value < best_intermediate_value:
+            best_intermediate_value = intermediate_value
+            trial.set_user_attr(
+                "best_intermediate_value", (best_intermediate_value, epoch)
+            )
+            trial.set_user_attr("weights", trainer.model.weights.tolist())
 
-                trial.set_user_attr("training_config", config.model_dump(mode="json"))
+            trial.set_user_attr("training_config", config.model_dump(mode="json"))
 
-            if trial.should_prune():
-                raise optuna.TrialPruned()
+        if trial.should_prune():
+            raise optuna.TrialPruned()
     trial.set_user_attr("weights", trainer.model.weights.tolist())
     trial.set_user_attr("training_config", config.model_dump(mode="json"))
-    return intermediate_value # metrics["MR"]
-
-
+    return intermediate_value  # metrics["MR"]
 
 
 def eval_epoch(epoch, max_epoch):
@@ -127,7 +71,7 @@ def eval_epoch(epoch, max_epoch):
         return False
     if epoch == max_epoch:
         return True
-    return epoch % 5 == 0
+    return epoch % 20 == 0
 
 
 def add_labels(triples, corrupt=False):
@@ -206,7 +150,7 @@ class QuantumTraining:
         logging.info(f"Validation loss: {average_loss}")
         return average_loss
 
-    def train_epoch(self, epoch, is_dry_run: bool =False):
+    def train_epoch(self, epoch, is_dry_run: bool = False):
         epoch_loss = []
         data = corrupt_triples(self.train_data, self.config)
         batches = generate_batches(data, self.config.batch_size)

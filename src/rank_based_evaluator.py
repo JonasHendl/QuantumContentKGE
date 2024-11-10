@@ -72,7 +72,14 @@ def sample_for_fast_evaluation(array, n_triples=None) -> np.ndarray:
     return array[rng.choice(array.shape[0], size=n_triples, replace=False)]
 
 
-def rank_eval_pipeline(model, kg, validation: bool = True, n_triples: int  = 250, n_evaluation_entities: int = 250, batch_size: int = 5000):
+def rank_eval_pipeline(
+    model,
+    kg,
+    validation: bool = True,
+    n_triples: int = 100,
+    n_evaluation_entities: int = 100,
+    batch_size: int = 5000,
+):
     logging.info("Executing ranked based evaluation pipeline. Caution: This is slow.")
     adjust_for_1_indexing = 1
     if validation:
@@ -97,7 +104,9 @@ def rank_eval_pipeline(model, kg, validation: bool = True, n_triples: int  = 250
 
     true_triples_to_evaluate = np.unique(valid_dataset, axis=0)
 
-    true_triples_to_evaluate = sample_for_fast_evaluation(true_triples_to_evaluate, n_triples)
+    true_triples_to_evaluate = sample_for_fast_evaluation(
+        true_triples_to_evaluate, n_triples
+    )
     ranks = []
     for true_triple_to_eval in tqdm(
         true_triples_to_evaluate, desc="Evaluating triples"
@@ -107,7 +116,9 @@ def rank_eval_pipeline(model, kg, validation: bool = True, n_triples: int  = 250
             np.expand_dims(true_triple_to_eval, axis=0), model.weights
         )[0]
 
-        evaluation_entities = sample_for_fast_evaluation(all_unique_entities, n_evaluation_entities)
+        evaluation_entities = sample_for_fast_evaluation(
+            all_unique_entities, n_evaluation_entities
+        )
         evaluation_triples = create_evaluation_triples(
             true_triple_to_eval, evaluation_entities
         )
@@ -115,7 +126,9 @@ def rank_eval_pipeline(model, kg, validation: bool = True, n_triples: int  = 250
         evaluation_triples = filter_known_triples(
             evaluation_triples, all_known_triples
         )  # To calculate the filtered score
-        evaluation_triples_scores = evaluate_model(model, evaluation_triples, batch_size)
+        evaluation_triples_scores = evaluate_model(
+            model, evaluation_triples, batch_size
+        )
         pessimistic_rank = (
             np.sum(float(score) <= np.array(evaluation_triples_scores))
             + adjust_for_1_indexing

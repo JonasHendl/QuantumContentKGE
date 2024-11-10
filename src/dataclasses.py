@@ -2,7 +2,7 @@ from typing import Any, Dict, Optional, get_type_hints
 
 from pydantic import BaseModel, ConfigDict
 from pykeen.sampling import BasicNegativeSampler, BernoulliNegativeSampler
-
+from typing import NamedTuple
 from src.loss_functions import binary_cross_entropy_loss, mean_squared_error
 
 loss_fns = {
@@ -15,7 +15,7 @@ negative_samplers = {
 }
 
 
-class AggregationConfig(BaseModel):
+class AggregationConfig(NamedTuple):
     percentage_subject_predicate: float
 
 

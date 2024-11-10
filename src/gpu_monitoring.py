@@ -7,9 +7,90 @@ from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from threading import Lock, Thread
-
+from functools import wraps
+import jax
+import matplotlib.pyplot as plt
+import pandas as pd
 import torch
 
+def profile_memory(threshold_percentage=90):
+    """
+    Decorator to profile memory usage of a function.
+
+    Args:
+        threshold_percentage (int): Percentage of available memory that triggers a warning
+
+    Usage:
+        @profile_memory(threshold_percentage=90)
+        def my_function(arg1, arg2, ...):
+            ...
+    """
+
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            # Get initial memory stats
+            initial_mem = jax.devices()[0].memory_stats()
+            start_time = time.time()
+
+            # Run function
+            result = func(*args, **kwargs)
+
+            # Force compilation and execution if result is a JAX array
+            if hasattr(result, "block_until_ready"):
+                result.block_until_ready()
+
+            # Get final memory stats
+            final_mem = jax.devices()[0].memory_stats()
+            end_time = time.time()
+
+            # Calculate memory info
+            try:
+                memory_info = {
+                    "initial_memory": initial_mem["peak_utilized_bytes"],
+                    "final_memory": final_mem["peak_utilized_bytes"],
+                    "memory_increase": final_mem["peak_utilized_bytes"]
+                    - initial_mem["peak_utilized_bytes"],
+                    "execution_time": end_time - start_time,
+                }
+
+                # Log memory usage
+                logging.info(f"\nMemory profile for {func.__name__}:")
+                logging.info(
+                    f"Initial memory: {memory_info['initial_memory'] / 1e9:.2f} GB"
+                )
+                logging.info(
+                    f"Final memory: {memory_info['final_memory'] / 1e9:.2f} GB"
+                )
+                logging.info(
+                    f"Memory increase: {memory_info['memory_increase'] / 1e9:.2f} GB"
+                )
+                logging.info(
+                    f"Execution time: {memory_info['execution_time']:.2f} seconds"
+                )
+
+                # Check against threshold
+                device_memory = jax.devices()[0].memory_stats()
+                total_memory = device_memory["bytes_in_use"]
+                if (
+                    memory_info["final_memory"]
+                    > (threshold_percentage / 100) * total_memory
+                ):
+                    logging.warning(
+                        f"Function {func.__name__} used {memory_info['final_memory'] / 1e9:.2f} GB, "
+                        f"which is more than {threshold_percentage}% of available memory"
+                    )
+            except Exception as e:
+                logging.error(
+                    f"Error profiling memory: {e}. Perhaps you aren't running on GPU so memory stats are not available."
+                )
+                memory_info = None
+
+            return result, memory_info
+
+        return wrapper
+
+    return decorator
 
 class GPUMonitor:
     def __init__(
@@ -225,9 +306,6 @@ class GPUMonitor:
     def analyze_results(self):
         """Analyze and print summary of collected metrics"""
         try:
-            import matplotlib.pyplot as plt
-            import pandas as pd
-
             results = {
                 "torch": {"path": self.torch_path, "data": None},
                 "nvml": {"path": self.nvml_path, "data": None},

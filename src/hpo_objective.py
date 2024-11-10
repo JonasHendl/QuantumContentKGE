@@ -1,8 +1,9 @@
 from src.dataclasses import TrainingConfig
-from src.quantum_training import run_trial, dry_run_trial
+from src.quantum_training import dry_run_trial, run_trial
 from src.utils import generate_output_path
 
-def generate_look_up_file_path(search_space, params)->dict[str, str]:
+
+def generate_look_up_file_path(search_space, params) -> dict[str, str]:
     return {
         "entity": generate_output_path(
             search_space,
@@ -19,6 +20,8 @@ def generate_look_up_file_path(search_space, params)->dict[str, str]:
             _is_relation=True,
         ),
     }
+
+
 def init_training_config(search_space, params):
     look_up_file = generate_look_up_file_path(search_space, params)
     return TrainingConfig(
@@ -41,6 +44,8 @@ def init_training_config(search_space, params):
         data_set_name=search_space.data_set_name,
         base_line=search_space.base_line,
     )
+
+
 def suggest_hyperparameters(trial, search_space):
     return {
         "target_dim_digital": 2
@@ -85,19 +90,23 @@ def suggest_hyperparameters(trial, search_space):
         ),
     }
 
+
 def suggest_max_params(search_space):
     return {
-        "target_dim_digital": 2 ** search_space.target_dim_digital_high,
+        "target_dim_digital": 2**search_space.target_dim_digital_high,
         "strongly_entangling_layers": search_space.strongly_entangling_layers_high,
-        "batch_size": 2 ** search_space.batch_size_high,
+        "batch_size": 2**search_space.batch_size_high,
         "learning_rate": search_space.learning_rate_high,
-        "dropout": search_space.dropout_low, # We to have the most operations, so the least dropout
-        "neg_per_pos_sample": search_space.neg_per_pos_sample_low, # This just increases how many batches we have to iterate over
+        "dropout": search_space.dropout_low,  # We to have the most operations, so the least dropout
+        "neg_per_pos_sample": search_space.neg_per_pos_sample_low,  # This just increases how many batches we have to iterate over
         "loss_fn": search_space.loss_fn[0],
         "embedding_model_name": search_space.embedding_model_names[0],
-        "dimensionality_reduction_model": search_space.dimensionality_reduction_models[0],
-        "negative_sampler": search_space.negative_samplers[0]
+        "dimensionality_reduction_model": search_space.dimensionality_reduction_models[
+            0
+        ],
+        "negative_sampler": search_space.negative_samplers[0],
     }
+
 
 def objective(trial, search_space):
     params = suggest_hyperparameters(trial, search_space)
