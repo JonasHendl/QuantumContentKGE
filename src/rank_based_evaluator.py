@@ -60,7 +60,7 @@ def evaluate_model(model, triples, batch_size):
     for i in range(0, len(triples), batch_size):
         batch = triples[i : i + batch_size]
         batch = np.array(batch)
-        batch_scores = model.forward(batch, model.weights)
+        batch_scores = model.forward(batch, model.weights, is_training=False)
         scores.extend(batch_scores)
     return scores
 
@@ -113,7 +113,9 @@ def rank_eval_pipeline(
     ):
 
         score = model.forward(
-            np.expand_dims(true_triple_to_eval, axis=0), model.weights
+            np.expand_dims(true_triple_to_eval, axis=0),
+            model.weights,
+            is_training=False,
         )[0]
 
         evaluation_entities = sample_for_fast_evaluation(

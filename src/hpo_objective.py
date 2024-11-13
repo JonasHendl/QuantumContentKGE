@@ -26,8 +26,11 @@ def init_training_config(search_space, params):
     look_up_file = generate_look_up_file_path(search_space, params)
     return TrainingConfig(
         model=search_space.model,
-        init_weights_equally=search_space.init_weights_equally,
-        percentage_subject_predicate=search_space.percentage_subject_predicate,
+        aggregation_fn=search_space.aggregation_fn,
+        init_weights_equally=params["init_weights_equally"],
+        init_strategy=params["init_strategy"],
+        init_distribution=params["init_distribution"],
+        percentage_subject_predicate=params["percentage_subject_predicate"],
         strongly_entangling_layers=params["strongly_entangling_layers"],
         dropout=params["dropout"],
         target_dim_digital=params["target_dim_digital"],
@@ -47,7 +50,16 @@ def init_training_config(search_space, params):
 
 
 def suggest_hyperparameters(trial, search_space):
-    return {
+    params = {
+        "init_weights_equally": trial.suggest_categorical(
+            "init_weights_equally", search_space.init_weights_equally
+        ),
+        "init_strategy": trial.suggest_categorical(
+            "init_strategy", search_space.init_strategy
+        ),
+        "init_distribution": trial.suggest_categorical(
+            "init_distribution", search_space.init_distribution
+        ),
         "target_dim_digital": 2
         ** trial.suggest_int(
             "target_dim_digital",
@@ -90,9 +102,23 @@ def suggest_hyperparameters(trial, search_space):
         ),
     }
 
+    if "scaled_additive_quantum" in search_space.model:
+        params["percentage_subject_predicate"] = trial.suggest_float(
+            "percentage_subject_predicate",
+            search_space.percentage_subject_predicate_low,
+            search_space.percentage_subject_predicate_high,
+        )
+    else:
+        params["percentage_subject_predicate"] = None
+
+    return params
+
 
 def suggest_max_params(search_space):
     return {
+        "init_weights_equally": search_space.init_weights_equally[0],
+        "init_strategy": search_space.init_strategy[0],
+        "init_distribution": search_space.init_distribution[0],
         "target_dim_digital": 2**search_space.target_dim_digital_high,
         "strongly_entangling_layers": search_space.strongly_entangling_layers_high,
         "batch_size": 2**search_space.batch_size_high,
@@ -105,6 +131,7 @@ def suggest_max_params(search_space):
             0
         ],
         "negative_sampler": search_space.negative_samplers[0],
+        "percentage_subject_predicate": 0.5,
     }
 
 

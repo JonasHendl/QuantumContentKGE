@@ -1,7 +1,8 @@
 import argparse
 import os
 
-from src.preprocessing import CreateVectorLookupTable  # Make sure to update the import
+from src.preprocessing import \
+    CreateIDVectorLookupTable  # Make sure to update the import
 from src.utils import load_search_space
 
 parser = argparse.ArgumentParser(
@@ -24,4 +25,4 @@ study_name = f"{search_space.experiment_name}"
 output_dir = os.path.join("outputs", study_name)
 search_space.out_put_folder = output_dir
 os.makedirs(output_dir, exist_ok=True)
-CreateVectorLookupTable(search_space).run()
+CreateIDVectorLookupTable(search_space).run()

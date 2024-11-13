@@ -1,4 +1,5 @@
 import logging
+import time
 
 import jax
 import jax.numpy as jnp
@@ -6,11 +7,12 @@ import numpy as np
 import optax
 import optuna
 from pykeen.datasets import get_dataset
-from src.gpu_monitoring import profile_memory
-from src.dataclasses import TrainingConfig, loss_fns, negative_samplers
+
+from src.dataclasses import TrainingConfig, loss_fns
+from src.neural_baseline import NeuralBaseline
 from src.quantum_circuit import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
-import time
+from src.utils import corrupt_triples
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -52,7 +54,7 @@ def run_trial(trial, config):
             trial.set_user_attr(
                 "best_intermediate_value", (best_intermediate_value, epoch)
             )
-            trial.set_user_attr("weights", trainer.model.weights.tolist())
+            trial.set_user_attr("weights", trainer.model.serialized_weights)
 
             trial.set_user_attr("training_config", config.model_dump(mode="json"))
 
@@ -61,41 +63,6 @@ def run_trial(trial, config):
     trial.set_user_attr("weights", trainer.model.weights.tolist())
     trial.set_user_attr("training_config", config.model_dump(mode="json"))
     return intermediate_value  # metrics["MR"]
-
-
-def eval_epoch(epoch, max_epoch):
-    if epoch == 0:
-        return False
-    if epoch == max_epoch:
-        return True
-    return epoch % 20 == 0
-
-
-def add_labels(triples, corrupt=False):
-    if corrupt:
-        triples = triples.reshape(-1, 3)
-        return np.concatenate([triples, -np.ones((triples.shape[0], 1))], axis=1)
-    return np.concatenate([triples, np.ones((triples.shape[0], 1))], axis=1)
-
-
-def corrupt_triples(true_triples, config):
-    negative_sampler = negative_samplers[config.negative_sampler](
-        mapped_triples=true_triples,
-        num_negs_per_pos=config.neg_per_pos_sample,
-        filtered=True,
-    )  # negative_samplers[config.negative_sampler]
-    corrupted_triples = negative_sampler.sample(true_triples)
-    corrupted_triples = np.squeeze(
-        corrupted_triples[0]
-    )  # select only the corrupted triples not the labels
-
-    corrupted_triples = add_labels(
-        corrupted_triples, corrupt=True
-    )  # add label -1 for corrupted triples
-    true_triples = add_labels(true_triples, corrupt=False)
-    data = np.concatenate([true_triples, corrupted_triples])
-    np.random.shuffle(data)
-    return data
 
 
 def generate_batches(data, batch_size):
@@ -109,9 +76,12 @@ class QuantumTraining:
         logging.info(f"Starting training with config: {config}")
         if config.model in ["stacking_quantum"]:
             config.target_dim_digital = config.target_dim_digital * 2
-        self.model = QuantumSimulation(
-            config,
-        )
+        if config.model in ["neural_baseline"]:
+            self.model = NeuralBaseline(config)
+        else:
+            self.model = QuantumSimulation(
+                config,
+            )
 
         self.optimizer = optax.adam(config.learning_rate)
         self.opt_state = self.optimizer.init(self.model.weights)
@@ -122,13 +92,13 @@ class QuantumTraining:
         self.kg = dataset
         self.train_data = dataset.training.mapped_triples
         self.valid_data = dataset.validation.mapped_triples
-        self.test_data = dataset.testing.mapped_triples
+        # self.test_data = dataset.testing.mapped_triples
 
         self.rng_key = jax.random.PRNGKey(0)
 
     def loss_fn(self, weights, inputs, labels, batch_key):
         predictions = self.model.forward(
-            inputs, weights, self.config.dropout, batch_key
+            inputs, weights, self.config.dropout, is_training=True, rng_keys=batch_key
         )
         cost = self.cost_fn(predictions, labels)
         return cost
@@ -141,7 +111,9 @@ class QuantumTraining:
         for batch in batches:
             inputs, labels = batch[:, :-1], batch[:, -1]
             inputs = jnp.array(inputs)
-            predictions = self.model.forward(inputs, self.model.weights, dropout=0.0)
+            predictions = self.model.forward(
+                inputs, self.model.weights, dropout=0.0, is_training=False
+            )
             loss.append(self.cost_fn(predictions, labels))
         average_loss = np.mean(loss)
         logging.info(f"Validation loss: {average_loss}")
@@ -173,7 +145,13 @@ class QuantumTraining:
         logging.info(f"Epoch {epoch}  Train loss: {np.mean(epoch_loss)}")
 
     def report_rank_based_metrics(self, trial):
-        metrics = rank_eval_pipeline(self.model, self.kg, validation=True)
+        metrics = rank_eval_pipeline(
+            self.model,
+            self.kg,
+            validation=True,
+            n_triples=200,
+            n_evaluation_entities=200,
+        )
 
         logging.info(f"Metrics: {metrics}")
         trial.set_user_attr("MR", metrics["MR"])

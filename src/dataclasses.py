@@ -1,8 +1,8 @@
-from typing import Any, Dict, Optional, get_type_hints
+from typing import Any, Dict, NamedTuple, Optional, get_type_hints
 
 from pydantic import BaseModel, ConfigDict
 from pykeen.sampling import BasicNegativeSampler, BernoulliNegativeSampler
-from typing import NamedTuple
+
 from src.loss_functions import binary_cross_entropy_loss, mean_squared_error
 
 loss_fns = {
@@ -16,14 +16,19 @@ negative_samplers = {
 
 
 class AggregationConfig(NamedTuple):
-    percentage_subject_predicate: float
+    percentage_subject_predicate: Optional[float] = None
+    num_heads: Optional[int] = None
 
 
 class TrainingConfig(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
     model: str
+    aggregation_fn: str
     init_weights_equally: bool
-    percentage_subject_predicate: float
+    init_strategy: str
+    init_distribution: str
+    percentage_subject_predicate: Optional[float] = None
+    num_heads: Optional[int] = None
     strongly_entangling_layers: int
     dropout: float
     target_dim_digital: int
@@ -39,11 +44,23 @@ class TrainingConfig(BaseModel):
     base_line: Optional[str] = None
 
 
+def create_aggregation_config(training_config: TrainingConfig) -> AggregationConfig:
+    # Extract only the fields needed for AggregationConfig
+    return AggregationConfig(
+        percentage_subject_predicate=training_config.percentage_subject_predicate,
+        num_heads=training_config.num_heads,
+    )
+
+
 class SearchSpace(BaseModel):
-    experiment_name: str
     model: str
-    init_weights_equally: bool
-    percentage_subject_predicate: float
+    experiment_name: str
+    aggregation_fn: str
+    init_weights_equally: list[bool]
+    init_strategy: list[str]
+    init_distribution: list[str]
+    percentage_subject_predicate_low: Optional[float] = None
+    percentage_subject_predicate_high: Optional[float] = None
     strongly_entangling_layers_low: int
     strongly_entangling_layers_high: int
     dropout_low: float

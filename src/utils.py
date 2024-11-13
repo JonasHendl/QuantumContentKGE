@@ -4,7 +4,7 @@ import os
 import numpy as np
 import yaml
 
-from src.dataclasses import SearchSpace
+from src.dataclasses import SearchSpace, negative_samplers
 
 
 def read_json(file_path):
@@ -55,3 +55,38 @@ def save_model_if_best(study, trial):
             training_config = trial.user_attrs["training_config"]
             with open(os.path.join(output_dir, "best_training_config.yaml"), "w") as f:
                 yaml.dump(training_config, f)
+
+
+def eval_epoch(epoch, max_epoch):
+    if epoch == 0:
+        return False
+    if epoch == max_epoch:
+        return True
+    return epoch % 20 == 0
+
+
+def add_labels(triples, corrupt=False):
+    if corrupt:
+        triples = triples.reshape(-1, 3)
+        return np.concatenate([triples, -np.ones((triples.shape[0], 1))], axis=1)
+    return np.concatenate([triples, np.ones((triples.shape[0], 1))], axis=1)
+
+
+def corrupt_triples(true_triples, config):
+    negative_sampler = negative_samplers[config.negative_sampler](
+        mapped_triples=true_triples,
+        num_negs_per_pos=config.neg_per_pos_sample,
+        filtered=True,
+    )  # negative_samplers[config.negative_sampler]
+    corrupted_triples = negative_sampler.sample(true_triples)
+    corrupted_triples = np.squeeze(
+        corrupted_triples[0]
+    )  # select only the corrupted triples not the labels
+
+    corrupted_triples = add_labels(
+        corrupted_triples, corrupt=True
+    )  # add label -1 for corrupted triples
+    true_triples = add_labels(true_triples, corrupt=False)
+    data = np.concatenate([true_triples, corrupted_triples])
+    np.random.shuffle(data)
+    return data

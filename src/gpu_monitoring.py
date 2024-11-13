@@ -5,9 +5,10 @@ import subprocess
 import time
 from contextlib import contextmanager
 from datetime import datetime
+from functools import wraps
 from pathlib import Path
 from threading import Lock, Thread
-from functools import wraps
+
 import jax
 import matplotlib.pyplot as plt
 import pandas as pd

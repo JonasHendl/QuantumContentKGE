@@ -4,6 +4,7 @@ import logging
 import os
 from typing import Dict, List, Tuple
 
+import jax
 import numpy as np
 import torch
 from pykeen.datasets import get_dataset
@@ -232,6 +233,10 @@ class CreateEmbeddingLookupTable:
                 unique_ids = list(embeddings_dict.keys())
 
                 reduced_embeddings = reduce_embeddings(dim_reducer, embeddings)
+                # make reduced embeddings 32bit float
+                reduced_embeddings = np.array(
+                    reduced_embeddings, dtype=jax.numpy.ones(1).dtype
+                )
                 id_to_reduced_embed = {
                     id: reduced_embeddings[idx] for idx, id in enumerate(unique_ids)
                 }
@@ -288,7 +293,7 @@ class CreateEmbeddingLookupTable:
             )
 
 
-class CreateVectorLookupTable:
+class CreateIDVectorLookupTable:
     def __init__(self, config):
         self.config = config
         self.data_set = get_dataset(dataset=config.data_set_name)
@@ -302,17 +307,19 @@ class CreateVectorLookupTable:
     def id_to_vector(
         self,
         id_number: int,
-        dimensions: int,
+        dimensions: int = 512,
         min_val: float = -1.0,
         max_val: float = 1.0,
+        dtype=jax.numpy.ones(1).dtype,
     ) -> np.ndarray:
-        """Convert an integer ID to a unique n-dimensional vector."""
+        """Convert an integer ID to a unique high-dimensional vector using RNG."""
         id_bytes = str(id_number).encode("utf-8")
-        hash_obj = hashlib.sha256(id_bytes)
-        hash_bytes = hash_obj.digest()
-        seed = int.from_bytes(hash_bytes[:4], byteorder="big")
-        rng = np.random.default_rng(seed)
-        return rng.uniform(min_val, max_val, dimensions)
+        hash_bytes = hashlib.sha512(id_bytes).digest()
+        seed = int.from_bytes(hash_bytes, byteorder="big")
+
+        # Use PCG64 RNG (good for any number of dimensions)
+        rng = np.random.Generator(np.random.PCG64(seed))
+        return rng.uniform(min_val, max_val, dimensions, dtype=dtype)
 
     def create_vectors_for_ids(self, ids: list, dimensions: int) -> Dict[int, list]:
         """Create vectors for a list of IDs."""

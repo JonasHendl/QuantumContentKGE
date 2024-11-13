@@ -5,10 +5,13 @@ from datetime import datetime
 from functools import partial
 
 import jax
+
+jax.config.update("jax_enable_x64", False)
 import joblib
 import optuna
 from py3nvml.py3nvml import *
 
+from src.custom_pruners import TimeAwareRankPruner
 from src.gpu_monitoring import GPUMonitor
 from src.hpo_objective import dryrun_w_max_param_config, objective
 from src.utils import load_search_space, save_model_if_best
@@ -42,7 +45,7 @@ def setup_study(search_space, output_dir: str) -> optuna.Study:
 
     study = optuna.create_study(
         direction="minimize",
-        pruner=optuna.pruners.HyperbandPruner(),
+        pruner=TimeAwareRankPruner(),
         storage=f"sqlite:///{storage_name}",
         study_name=study_name,
         load_if_exists=True,
@@ -54,7 +57,6 @@ def setup_study(search_space, output_dir: str) -> optuna.Study:
 
 def main():
     os.environ["CUDA_VISIBLE_DEVICES"] = "0"
-    jax.config.update("jax_enable_x64", True)
 
     parser = argparse.ArgumentParser(
         description="Run experiment for the given search space"
@@ -68,11 +70,9 @@ def main():
     )
     args = parser.parse_args()
 
-    monitor = GPUMonitor(interval=60)
     logging.info(f"Using devices: {jax.devices()}")
 
     try:
-        monitor.start()
 
         search_space = load_search_space(args.search_space_path)
         output_dir, run_dir = create_directories(search_space)
@@ -93,15 +93,8 @@ def main():
 
         joblib.dump(study, os.path.join(output_dir, "study.pkl"))
         logging.info(f"Best trial: {study.best_trial.params}")
-
-        time.sleep(360)
     except Exception as e:
         logging.exception(e)
-
-    finally:
-        monitor.stop()
-        logging.info("GPU Monitoring Results:")
-        logging.info(monitor.analyze_results())
 
 
 if __name__ == "__main__":
