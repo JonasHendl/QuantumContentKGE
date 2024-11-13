@@ -7,7 +7,7 @@ import numpy as np
 import optax
 import optuna
 from pykeen.datasets import get_dataset
-
+import torch
 from src.dataclasses import TrainingConfig, loss_fns
 from src.neural_baseline import NeuralBaseline
 from src.quantum_circuit import QuantumSimulation
@@ -73,6 +73,7 @@ def generate_batches(data, batch_size):
 class QuantumTraining:
 
     def __init__(self, config: TrainingConfig):
+        torch.cuda.empty_cache()
         logging.info(f"Starting training with config: {config}")
         if config.model in ["stacking_quantum"]:
             config.target_dim_digital = config.target_dim_digital * 2
