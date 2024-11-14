@@ -1,0 +1,46 @@
+{
+    "0": {
+        "label": "_also_see",
+        "description": "'also see' connects words or concepts that are semantically related, suggesting additional ideas to consider."
+    },
+    "1": {
+        "label": "_derivationally_related_form",
+        "description": "'derivationally related form' links words that are derived from the same root, even if they belong to different parts of speech."
+    },
+    "2": {
+        "label": "_has_part",
+        "description": "'has part' indicates that one concept is a component or integral part of another concept."
+    },
+    "3": {
+        "label": "_hypernym",
+        "description": "'hypernym' defines a generalization relationship where one concept is a broader category encompassing another."
+    },
+    "4": {
+        "label": "_instance_hypernym",
+        "description": "'instance hypernym' links a specific instance or example to its general class or category."
+    },
+    "5": {
+        "label": "_member_meronym",
+        "description": "'member meronym' shows that one item is a member of a larger group or collection."
+    },
+    "6": {
+        "label": "_member_of_domain_region",
+        "description": "'member of domain region' associates words or concepts with a specific geographic region or locality."
+    },
+    "7": {
+        "label": "_member_of_domain_usage",
+        "description": "'member of domain usage' associates words or concepts with a particular field of usage or context."
+    },
+    "8": {
+        "label": "_similar_to",
+        "description": "'similar to' connects adjectives that share similar meanings."
+    },
+    "9": {
+        "label": "_synset_domain_topic_of",
+        "description": "'synset domain topic of' indicates that a concept is related to a particular topic or subject area."
+    },
+    "10": {
+        "label": "_verb_group",
+        "description": "'verb group' links verbs that are similar in meaning or usage."
+    }
+}

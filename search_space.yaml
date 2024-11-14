@@ -32,7 +32,7 @@ target_dim_digital_low: 3
 target_dim_digital_high: 5 #8
 
 #Trianing parameters
-epochs: 30
+epochs: 1
 
 batch_size_low: 6
 batch_size_high: 9
@@ -68,5 +68,5 @@ nld_keys:
 data_set_name: "fb15k237"
 out_put_folder: ""
 custom_look_up_folder: "custom_look_up"
-n_trials: 500
+n_trials: 10
 base_line: None #"cosine_base_line"

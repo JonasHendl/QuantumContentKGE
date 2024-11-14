@@ -8,8 +8,7 @@ src/__pycache__/
 *.db
 notebooks/runs/
 *.pkl
-*.json
-**/*.json
+*/*.json
 /outputs/
 .idea/misc.xml
 .idea/qnlp.iml
