@@ -1,10 +1,10 @@
 # Model parameters
-experiment_name: "predicate_entity_attention"
-model: "neural_baseline" # "quantum"
-aggregation_fn: "predicate_entity_attention"
+experiment_name: "predicate_entity_attention_without_residual"
+model: "quantum" # "quantum"
+aggregation_fn: "predicate_entity_attention_without_residual"
 #  "additive_quantum"
 # "scaled_additive_quantum"
-
+# predicate_entity_attention_without_residual
 # "stacking_quantum"
 #    - "stacking_baseline"
 #    - "additive_baseline"
@@ -55,9 +55,9 @@ neg_per_pos_sample_high: 9 #14
 # Embedding parameters
 dimensionality_reduction_models:  ["UMAP"] #, "UMAP"] # #["direct"]
 embedding_model_names:
-  - "all-mpnet-base-v2"
+ # - "all-mpnet-base-v2"
  # - "bert-base-uncased"
- # - "paraphrase-MiniLM-L6-v2"
+  - "paraphrase-MiniLM-L6-v2"
 # - "all-MiniLM-L6-v2"
  # - "all-mpnet-base-v2"
 # - all-mpnet-base-v2

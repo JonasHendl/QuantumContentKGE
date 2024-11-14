@@ -60,7 +60,7 @@ def run_trial(trial, config):
 
         if trial.should_prune():
             raise optuna.TrialPruned()
-    trial.set_user_attr("weights", trainer.model.weights.tolist())
+    trial.set_user_attr("weights", trainer.model.serialized_weights)
     trial.set_user_attr("training_config", config.model_dump(mode="json"))
     return intermediate_value  # metrics["MR"]
 

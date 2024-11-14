@@ -1,6 +1,6 @@
 import json
 import os
-
+import pickle
 import numpy as np
 import yaml
 
@@ -45,15 +45,26 @@ def save_model_if_best(study, trial):
         if output_dir is None:
             raise ValueError("output_dir not set in study user_attrs")
 
-        # Save the model weights if they exist in trial user_attrs
-        if "weights" in trial.user_attrs:
-            weights = trial.user_attrs["weights"]
-            np.save(os.path.join(output_dir, "best_weights.npy"), weights)
-
-        # Save the training config if it exists
+        # Get config details from the trial
         if "training_config" in trial.user_attrs:
             training_config = trial.user_attrs["training_config"]
-            with open(os.path.join(output_dir, "best_training_config.yaml"), "w") as f:
+            model_name = training_config.get("model", "unknown_model")
+            agg_fn = training_config.get("aggregation_fn", "unknown_agg")
+            dataset = training_config.get("data_set_name", "unknown_dataset")
+
+            # Create filename prefix with model details
+            file_prefix = f"{model_name}_{agg_fn}_{dataset}"
+
+            # Save the model weights if they exist
+            if "weights" in trial.user_attrs:
+                weights = trial.user_attrs["weights"]
+                weights_path = os.path.join(output_dir, f"{file_prefix}_best_weights.pkl")
+                with open(weights_path, "wb") as f:
+                    pickle.dump(weights, f)
+
+            # Save the training config
+            config_path = os.path.join(output_dir, f"{file_prefix}_best_training_config.yaml")
+            with open(config_path, "w") as f:
                 yaml.dump(training_config, f)
 
 
