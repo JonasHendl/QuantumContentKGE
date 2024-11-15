@@ -91,3 +91,4 @@ class SearchSpace(BaseModel):
     sample_size: Optional[int] = None
     n_trials: int
     base_line: Optional[str] = None
+    n_eval_triples: Optional[int] = None

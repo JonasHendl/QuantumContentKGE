@@ -1,7 +1,7 @@
 # Model parameters
-experiment_name: "predicate_entity_attention_without_residual"
-model: "quantum" # "quantum"
-aggregation_fn: "predicate_entity_attention_without_residual"
+experiment_name: "stacking_quantum"
+model: "neural_baseline" # "quantum"
+aggregation_fn: "stacking_quantum"
 #  "additive_quantum"
 # "scaled_additive_quantum"
 # predicate_entity_attention_without_residual
@@ -29,10 +29,10 @@ strongly_entangling_layers_high: 5 #20
 dropout_low: 0.0
 dropout_high: 0.1
 target_dim_digital_low: 3
-target_dim_digital_high: 5 #8
+target_dim_digital_high: 3 #8
 
 #Trianing parameters
-epochs: 1
+epochs: 5
 
 batch_size_low: 6
 batch_size_high: 9
@@ -46,7 +46,7 @@ loss_fn:
 
 negative_samplers:
   - "bernoulli"
-  - "basic"
+#  - "basic"
 
 neg_per_pos_sample_low: 1
 neg_per_pos_sample_high: 9 #14
@@ -70,3 +70,4 @@ out_put_folder: ""
 custom_look_up_folder: "custom_look_up"
 n_trials: 10
 base_line: None #"cosine_base_line"
+n_eval_triples: 1000

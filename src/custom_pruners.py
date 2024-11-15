@@ -13,10 +13,10 @@ class TimeAwareRankPruner(BasePruner):
     def __init__(
         self,
         patience: int = 5,  # Number of epochs to wait for improvement
-        min_improvement: float = 0.1,  # Minimum improvement in Mean Rank
-        min_epochs: int = 10,  # Minimum epochs before allowing pruning
+        min_improvement: float = 0.5,  # Minimum improvement in Mean Rank
+        min_epochs: int = 5,  # 5 Minimum epochs before allowing pruning
         window_size: int = 5,  # Window size for smoothing
-        max_stagnation_hours: float = 2.0,  # Maximum hours without improvement
+        max_stagnation_hours: float = 3.0,  # Maximum hours without improvement #TODO: maybe set higher
         epoch_time_minutes: float = 30.0,  # Expected time per epoch
     ):
         self.patience = patience
@@ -75,6 +75,14 @@ class TimeAwareRankPruner(BasePruner):
         # Don't prune if we haven't reached minimum epochs
         if step is None or step < self.min_epochs:
             return False
+        try:
+            # if we did not reach the top 5% of evaluation triples, we prune.
+            perc_eval_triples = study.user_attrs["n_eval_triples"] * 0.05
+            if trial.intermediate_values[step] > perc_eval_triples:
+                return True
+        # if the user attribute is not set, the other conditions apply
+        except KeyError:
+            pass
 
         # Initialize tracking for new trials
         if trial_id not in self.best_values:

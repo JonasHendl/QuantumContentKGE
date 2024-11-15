@@ -1,11 +1,13 @@
 import json
 import os
-import pickle
+import optuna
 import numpy as np
 import yaml
-
+from datetime import datetime
+from src.custom_pruners import TimeAwareRankPruner
+from optuna.samplers import TPESampler
 from src.dataclasses import SearchSpace, negative_samplers
-
+import logging
 
 def read_json(file_path):
     with open(os.path.join(file_path), "r", encoding="utf-8") as j:
@@ -29,43 +31,6 @@ def generate_output_path(search_space, model_name, method, target_dim, _is_relat
 def load_search_space(config_file):
     with open(config_file, "r") as f:
         return SearchSpace(**yaml.safe_load(f))
-
-
-def save_model_if_best(study, trial):
-    """
-    Optuna callback to save the model if it's the best trial so far.
-
-    Args:
-        study (optuna.study.Study): The current study object
-        trial (optuna.trial.FrozenTrial): The current trial object
-    """
-    # Check if the current trial is the best
-    if study.best_trial.number == trial.number:
-        output_dir = study.user_attrs.get("output_dir")
-        if output_dir is None:
-            raise ValueError("output_dir not set in study user_attrs")
-
-        # Get config details from the trial
-        if "training_config" in trial.user_attrs:
-            training_config = trial.user_attrs["training_config"]
-            model_name = training_config.get("model", "unknown_model")
-            agg_fn = training_config.get("aggregation_fn", "unknown_agg")
-            dataset = training_config.get("data_set_name", "unknown_dataset")
-
-            # Create filename prefix with model details
-            file_prefix = f"{model_name}_{agg_fn}_{dataset}"
-
-            # Save the model weights if they exist
-            if "weights" in trial.user_attrs:
-                weights = trial.user_attrs["weights"]
-                weights_path = os.path.join(output_dir, f"{file_prefix}_best_weights.pkl")
-                with open(weights_path, "wb") as f:
-                    pickle.dump(weights, f)
-
-            # Save the training config
-            config_path = os.path.join(output_dir, f"{file_prefix}_best_training_config.yaml")
-            with open(config_path, "w") as f:
-                yaml.dump(training_config, f)
 
 
 def eval_epoch(epoch, max_epoch):
@@ -101,3 +66,42 @@ def corrupt_triples(true_triples, config):
     data = np.concatenate([true_triples, corrupted_triples])
     np.random.shuffle(data)
     return data
+
+def setup_logging(run_dir: str) -> str:
+    log_filename = os.path.join(run_dir, "training.log")
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(levelname)s - %(message)s",
+        handlers=[logging.FileHandler(log_filename), logging.StreamHandler()],
+    )
+    return log_filename
+
+
+def create_directories(search_space) -> tuple[str, str]:
+    output_dir = os.path.join("outputs", search_space.experiment_name)
+    search_space.out_put_folder = output_dir
+    os.makedirs(output_dir, exist_ok=True)
+
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    run_dir = os.path.join(output_dir, f"run_{timestamp}")
+    os.makedirs(run_dir, exist_ok=True)
+
+    return output_dir, run_dir
+
+
+def setup_study(search_space, output_dir: str) -> optuna.Study:
+    study_name = f"{search_space.experiment_name}"
+    storage_name = os.path.join(output_dir, f"{study_name}.db")
+
+    study = optuna.create_study(
+        sampler=TPESampler(n_startup_trials=150),
+        direction="minimize",
+        pruner=TimeAwareRankPruner(),
+        storage=f"sqlite:///{storage_name}",
+        study_name=study_name,
+        load_if_exists=True,
+    )
+    study.set_user_attr("output_dir", output_dir)
+    study.set_user_attr("n_eval_triples", search_space.n_eval_triples)
+
+    return study

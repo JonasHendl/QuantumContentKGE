@@ -22,7 +22,7 @@ def generate_look_up_file_path(search_space, params) -> dict[str, str]:
     }
 
 
-def init_training_config(search_space, params):
+def init_training_config(search_space, params) -> TrainingConfig:
     look_up_file = generate_look_up_file_path(search_space, params)
     return TrainingConfig(
         model=search_space.model,
@@ -49,27 +49,13 @@ def init_training_config(search_space, params):
     )
 
 
-def suggest_hyperparameters(trial, search_space):
-    params = {
-        "init_weights_equally": trial.suggest_categorical(
-            "init_weights_equally", search_space.init_weights_equally
-        ),
-        "init_strategy": trial.suggest_categorical(
-            "init_strategy", search_space.init_strategy
-        ),
-        "init_distribution": trial.suggest_categorical(
-            "init_distribution", search_space.init_distribution
-        ),
+def suggest_training_hyperparameters(trial, search_space) -> dict:
+    return {
         "target_dim_digital": 2
         ** trial.suggest_int(
             "target_dim_digital",
             search_space.target_dim_digital_low,
             search_space.target_dim_digital_high,
-        ),
-        "strongly_entangling_layers": trial.suggest_int(
-            "strongly_entangling_layers",
-            search_space.strongly_entangling_layers_low,
-            search_space.strongly_entangling_layers_high,
         ),
         "batch_size": 2
         ** trial.suggest_int(
@@ -90,19 +76,52 @@ def suggest_hyperparameters(trial, search_space):
             search_space.neg_per_pos_sample_high,
         ),
         "loss_fn": trial.suggest_categorical("loss_fn", search_space.loss_fn),
-        "embedding_model_name": trial.suggest_categorical(
-            "embedding_model_name", search_space.embedding_model_names
+    }
+
+
+def suggest_quantum_model_hyperparameters(trial, search_space) -> dict:
+    return {
+        "init_weights_equally": trial.suggest_categorical(
+            "init_weights_equally", search_space.init_weights_equally
         ),
-        "dimensionality_reduction_model": trial.suggest_categorical(
-            "dimensionality_reduction_model",
-            search_space.dimensionality_reduction_models,
+        "init_strategy": trial.suggest_categorical(
+            "init_strategy", search_space.init_strategy
         ),
-        "negative_sampler": trial.suggest_categorical(
-            "negative_samplers", search_space.negative_samplers
+        "init_distribution": trial.suggest_categorical(
+            "init_distribution", search_space.init_distribution
+        ),
+        "strongly_entangling_layers": trial.suggest_int(
+            "strongly_entangling_layers",
+            search_space.strongly_entangling_layers_low,
+            search_space.strongly_entangling_layers_high,
         ),
     }
 
-    if "scaled_additive_quantum" in search_space.model:
+
+def suggest_optional_hyperparameters(trial, search_space):
+    params = {}
+    if len(search_space.embedding_model_names) == 1:
+        params["embedding_model_name"] = search_space.embedding_model_names[0]
+    else:
+        params["embedding_model_name"] = trial.suggest_categorical(
+            "embedding_model_name", search_space.embedding_model_names
+        )
+    if len(search_space.dimensionality_reduction_models) == 1:
+        params["dimensionality_reduction_model"] = (
+            search_space.dimensionality_reduction_models[0]
+        )
+    else:
+        params["dimensionality_reduction_model"] = trial.suggest_categorical(
+            "dimensionality_reduction_model",
+            search_space.dimensionality_reduction_models,
+        )
+    if len(search_space.negative_samplers) == 1:
+        params["negative_sampler"] = search_space.negative_samplers[0]
+    else:
+        params["negative_sampler"] = trial.suggest_categorical(
+            "negative_sampler", search_space.negative_samplers
+        )
+    if "scaled_additive_quantum" in search_space.aggregation_fn:
         params["percentage_subject_predicate"] = trial.suggest_float(
             "percentage_subject_predicate",
             search_space.percentage_subject_predicate_low,
@@ -110,7 +129,13 @@ def suggest_hyperparameters(trial, search_space):
         )
     else:
         params["percentage_subject_predicate"] = None
+    return params
 
+
+def suggest_hyperparameters(trial, search_space):
+    params = suggest_training_hyperparameters(trial, search_space)
+    params.update(suggest_quantum_model_hyperparameters(trial, search_space))
+    params.update(suggest_optional_hyperparameters(trial, search_space))
     return params
 
 

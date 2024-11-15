@@ -7,8 +7,7 @@ from sympy.physics.vector.printing import params
 
 from src.aggregation_functions import aggregation_fns, no_aggregation
 from src.dataclasses import create_aggregation_config
-from src.model_utils import (_map_id_to_embedding, _sort_embeddings,
-                             ids_to_embeddings)
+from src.model_utils import _map_id_to_embedding, _sort_embeddings, ids_to_embeddings
 from src.utils import read_json
 
 
@@ -238,6 +237,25 @@ class NeuralBaseline:
     def weights(self, new_weights):
         """Update parameters when weights are set."""
         self._params = new_weights
+
+    def set_serialized_weights(self, serialized_weights):
+        restored_weights = []
+        for layer in serialized_weights:
+            batch_norm = BatchNormParams(
+                scale=jnp.array(layer[2][0]),
+                bias=jnp.array(layer[2][1]),
+                mean=jnp.array(layer[2][2]),
+                var=jnp.array(layer[2][3]),
+            )
+            layer_object = LayerParams(
+                weights=jnp.array(layer[0]),
+                bias=jnp.array(layer[1]),
+                batch_norm=batch_norm,
+            )
+            restored_weights.append(layer_object)
+        #    new_mean = momentum * params.mean + (1 - momentum) * batch_mean
+        # TypeError: can't multiply sequence by non-int of type 'float'
+        self._params = restored_weights
 
     def forward(
         self,

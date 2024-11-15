@@ -78,7 +78,7 @@ def rank_eval_pipeline(
     validation: bool = True,
     n_triples: int = 100,
     n_evaluation_entities: int = 100,
-    batch_size: int = 5000,
+    batch_size: int = 10000,
 ):
     logging.info("Executing ranked based evaluation pipeline. Caution: This is slow.")
     adjust_for_1_indexing = 1
@@ -128,6 +128,7 @@ def rank_eval_pipeline(
         evaluation_triples = filter_known_triples(
             evaluation_triples, all_known_triples
         )  # To calculate the filtered score
+        print("eval triples", len(evaluation_triples))
         evaluation_triples_scores = evaluate_model(
             model, evaluation_triples, batch_size
         )

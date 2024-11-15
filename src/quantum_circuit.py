@@ -12,11 +12,9 @@ from pennylane import AmplitudeEmbedding, MottonenStatePreparation
 from pennylane.measurements import ProbabilityMP
 
 from src.aggregation_functions import aggregation_fns, no_aggregation
-from src.dataclasses import create_aggregation_config
-from src.init_quantum_weights import (identity_initialize_weights,
-                                      initialization_fns)
-from src.model_utils import (_map_id_to_embedding, _sort_embeddings,
-                             ids_to_embeddings)
+from src.dataclasses import create_aggregation_config, TrainingConfig
+from src.init_quantum_weights import identity_initialize_weights, initialization_fns
+from src.model_utils import _map_id_to_embedding, _sort_embeddings, ids_to_embeddings
 from src.utils import read_json
 
 
@@ -41,10 +39,10 @@ def control(block, features, weights, max_wire, condition=True, ancilla_qubit=[0
 dev = qml.device("default.qubit", wires=[*range(0, 11)])
 
 
-def _dropout(weights, rate, rng_keys):
-    bernoulli_mean = 1.0 - rate
+def _dropout(weights, dropout_rate, rng_keys):
+    bernoulli_mean = 1.0 - dropout_rate
     mask = jax.random.bernoulli(rng_keys, p=bernoulli_mean, shape=weights.shape)
-    return weights * mask / bernoulli_mean
+    return weights * mask  # Todo: check if I should rotate further / bernoulli_mean
 
 
 def create_gradient_analyzer(circuit, params, dev):
@@ -173,7 +171,7 @@ def batched_dot_product(subject_pred, object_):
 
 
 class QuantumSimulation:
-    def __init__(self, config) -> None:
+    def __init__(self, config: TrainingConfig) -> None:
         self.config = config
         self._aggregation_fn = config.aggregation_fn
         self.id_to_entity = read_json(config.look_up_file["entity"])

@@ -229,10 +229,12 @@ class CreateEmbeddingLookupTable:
                 dim_reducer = fit_dim_reducer(
                     joint_embeddings, target_dim, method=method
                 )
-                embeddings = list(embeddings_dict.values())
-                unique_ids = list(embeddings_dict.keys())
+                embeddings = list(embeddings_dict.values())  # [a, b, c]
+                unique_ids = list(embeddings_dict.keys())  # [0, 2, 3]
 
-                reduced_embeddings = reduce_embeddings(dim_reducer, embeddings)
+                reduced_embeddings = reduce_embeddings(
+                    dim_reducer, embeddings
+                )  # TODO: test if order does not change
                 # make reduced embeddings 32bit float
                 reduced_embeddings = np.array(
                     reduced_embeddings, dtype=jax.numpy.ones(1).dtype

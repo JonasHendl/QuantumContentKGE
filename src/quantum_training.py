@@ -21,11 +21,11 @@ import logging
 
 
 # @profile_memory(threshold_percentage=20)
-def dry_run_trial(config):
+def dry_run_trial(config) -> float:
     trainer = QuantumTraining(config)
     starting_time = time.time()
     logging.info("Dry run training starting ...")
-    trainer.train_epoch(1, is_dry_run=True)
+    _ = trainer.train_epoch(1, is_dry_run=True)
     logging.info("Dry run training complete!")
     logging.info(f"Time taken for dry run: {time.time() - starting_time}")
     metrics = rank_eval_pipeline(
@@ -33,9 +33,10 @@ def dry_run_trial(config):
         trainer.kg,
         validation=True,
         n_triples=1,
-        n_evaluation_entities=200,
+        n_evaluation_entities=5000,
     )
     logging.info(f"Mean Rank:  {metrics['MR']}!")
+    return metrics["MR"]
 
 
 def run_trial(trial, config):
@@ -44,7 +45,8 @@ def run_trial(trial, config):
     trial.set_user_attr("training_config", config.model_dump())
     # metrics = trainer.report_rank_based_metrics(trial)
     for epoch in range(trainer.config.epochs):
-        trainer.train_epoch(epoch)
+        train_loss = trainer.train_epoch(epoch)
+        trial.set_user_attr(f"train_loss_{epoch}", train_loss)
         # if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
         _metrics = trainer.report_rank_based_metrics(trial)["MR"]
         intermediate_value = _metrics  # trainer.validate()
@@ -56,12 +58,9 @@ def run_trial(trial, config):
             )
             trial.set_user_attr("weights", trainer.model.serialized_weights)
 
-            trial.set_user_attr("training_config", config.model_dump(mode="json"))
-
         if trial.should_prune():
             raise optuna.TrialPruned()
     trial.set_user_attr("weights", trainer.model.serialized_weights)
-    trial.set_user_attr("training_config", config.model_dump(mode="json"))
     return intermediate_value  # metrics["MR"]
 
 
@@ -75,7 +74,7 @@ class QuantumTraining:
     def __init__(self, config: TrainingConfig):
         torch.cuda.empty_cache()
         logging.info(f"Starting training with config: {config}")
-        if config.model in ["stacking_quantum"]:
+        if config.aggregation_fn in ["stacking_quantum"]:
             config.target_dim_digital = config.target_dim_digital * 2
         if config.model in ["neural_baseline"]:
             self.model = NeuralBaseline(config)
@@ -120,7 +119,7 @@ class QuantumTraining:
         logging.info(f"Validation loss: {average_loss}")
         return average_loss
 
-    def train_epoch(self, epoch, is_dry_run: bool = False):
+    def train_epoch(self, epoch, is_dry_run: bool = False) -> float:
         epoch_loss = []
         data = corrupt_triples(self.train_data, self.config)
         batches = generate_batches(data, self.config.batch_size)
@@ -144,6 +143,7 @@ class QuantumTraining:
             if is_dry_run:
                 break
         logging.info(f"Epoch {epoch}  Train loss: {np.mean(epoch_loss)}")
+        return float(np.mean(epoch_loss))
 
     def report_rank_based_metrics(self, trial):
         metrics = rank_eval_pipeline(
@@ -151,7 +151,7 @@ class QuantumTraining:
             self.kg,
             validation=True,
             n_triples=200,
-            n_evaluation_entities=200,
+            n_evaluation_entities=1000,
         )
 
         logging.info(f"Metrics: {metrics}")

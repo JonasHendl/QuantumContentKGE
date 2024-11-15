@@ -1,3 +1,5 @@
+from functools import partial
+
 import jax
 import jax.numpy as jnp
 from jaxlib.xla_extension import ArrayImpl
@@ -24,7 +26,7 @@ def stacking_aggregation(inputs, config: AggregationConfig = None):
     return subject_predicate, object_predicate
 
 
-@jax.jit
+@partial(jax.jit, static_argnames=["config"])
 def scaled_additive_aggregation(inputs, config: AggregationConfig):
     scaled_input_0 = config.percentage_subject_predicate * inputs[:, 0, :]
     scaled_input_1 = (1 - config.percentage_subject_predicate) * inputs[:, 1, :]
@@ -60,8 +62,11 @@ def predicate_entity_attention_aggregation(inputs, config: AggregationConfig):
 
     return subject_predicate, object_predicate
 
+
 @jax.jit
-def predicate_entity_attention_aggregation_without_residual_connection(inputs, config: AggregationConfig):
+def predicate_entity_attention_aggregation_without_residual_connection(
+    inputs, config: AggregationConfig
+):
     """Enhanced aggregation strategy with bidirectional attention mechanism
 
     Args:
@@ -86,6 +91,8 @@ def predicate_entity_attention_aggregation_without_residual_connection(inputs, c
     object_predicate = object_pred_attention @ object_
 
     return subject_predicate, object_predicate
+
+
 def _multi_head_aggregation(inputs, config: AggregationConfig):
     """Multi-head attention version of the aggregation
 
