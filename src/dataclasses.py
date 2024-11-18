@@ -42,6 +42,7 @@ class TrainingConfig(BaseModel):
     look_up_file: dict[str, str]
     data_set_name: str
     base_line: Optional[str] = None
+    n_eval_triples: Optional[int] = None
 
 
 def create_aggregation_config(training_config: TrainingConfig) -> AggregationConfig:

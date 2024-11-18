@@ -7,7 +7,8 @@ from sympy.physics.vector.printing import params
 
 from src.aggregation_functions import aggregation_fns, no_aggregation
 from src.dataclasses import create_aggregation_config
-from src.model_utils import _map_id_to_embedding, _sort_embeddings, ids_to_embeddings
+from src.model_utils import (_map_id_to_embedding, _sort_embeddings,
+                             ids_to_embeddings)
 from src.utils import read_json
 
 
@@ -185,8 +186,8 @@ class NeuralBaseline:
     def __init__(self, config) -> None:
         self.config = config
         self._aggregation_fn = config.aggregation_fn
-        self.id_to_entity = read_json(config.look_up_file["entity"])
-        self.id_to_relation = read_json(config.look_up_file["relation"])
+        self.id_to_entity = jax.device_put(read_json(config.look_up_file["entity"]))
+        self.id_to_relation = jax.device_put(read_json(config.look_up_file["relation"]))
 
         self.aggregation_fn = aggregation_fns.get(self._aggregation_fn, no_aggregation)
         self.aggregation_config = create_aggregation_config(config)

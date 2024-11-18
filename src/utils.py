@@ -1,13 +1,17 @@
 import json
-import os
-import optuna
-import numpy as np
-import yaml
-from datetime import datetime
-from src.custom_pruners import TimeAwareRankPruner
-from optuna.samplers import TPESampler
-from src.dataclasses import SearchSpace, negative_samplers
 import logging
+import os
+from datetime import datetime
+
+import numpy as np
+import optuna
+import yaml
+from optuna.samplers import TPESampler
+from pykeen.datasets import get_dataset
+
+from src.custom_pruners import TimeAwareRankPruner
+from src.dataclasses import SearchSpace, negative_samplers
+
 
 def read_json(file_path):
     with open(os.path.join(file_path), "r", encoding="utf-8") as j:
@@ -67,6 +71,7 @@ def corrupt_triples(true_triples, config):
     np.random.shuffle(data)
     return data
 
+
 def setup_logging(run_dir: str) -> str:
     log_filename = os.path.join(run_dir, "training.log")
     logging.basicConfig(
@@ -89,18 +94,26 @@ def create_directories(search_space) -> tuple[str, str]:
     return output_dir, run_dir
 
 
+def init_n_eval_triples(study, search_space):
+    if search_space["n_eval_triples"] is None:
+        dataset = get_dataset(dataset=search_space.data_set_name)
+        num_eval_triples = dataset.validation.mapped_triples.shape[0]
+        study.set_user_attr["n_eval_triples"] = num_eval_triples
+
+
 def setup_study(search_space, output_dir: str) -> optuna.Study:
     study_name = f"{search_space.experiment_name}"
     storage_name = os.path.join(output_dir, f"{study_name}.db")
 
     study = optuna.create_study(
-        sampler=TPESampler(n_startup_trials=150),
+        sampler=TPESampler(n_startup_trials=200),
         direction="minimize",
         pruner=TimeAwareRankPruner(),
         storage=f"sqlite:///{storage_name}",
         study_name=study_name,
         load_if_exists=True,
     )
+
     study.set_user_attr("output_dir", output_dir)
     study.set_user_attr("n_eval_triples", search_space.n_eval_triples)
 

@@ -1,12 +1,16 @@
 import argparse
 import logging
 from functools import partial
+
 import jax
+
 jax.config.update("jax_enable_x64", False)
 import joblib
 from py3nvml.py3nvml import *
+
 from src.hpo_objective import dryrun_w_max_param_config, objective
-from src.utils import load_search_space, setup_study, create_directories, setup_logging
+from src.utils import (create_directories, load_search_space, setup_logging,
+                       setup_study)
 
 
 def main():

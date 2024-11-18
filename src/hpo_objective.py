@@ -46,6 +46,7 @@ def init_training_config(search_space, params) -> TrainingConfig:
         dimensionality_reduction_model=params["dimensionality_reduction_model"],
         data_set_name=search_space.data_set_name,
         base_line=search_space.base_line,
+        n_eval_triples=search_space.n_eval_triples,
     )
 
 

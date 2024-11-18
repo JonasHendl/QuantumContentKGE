@@ -1,8 +1,9 @@
 # tests/test_quantum_models.py
-import pytest
 import jax.numpy as jnp
+import pytest
+
+from src.dataclasses import AggregationConfig, TrainingConfig
 from src.quantum_circuit import QuantumSimulation, circuit
-from src.dataclasses import TrainingConfig, AggregationConfig
 
 
 def test_quantum_simulation_initialization():
@@ -35,10 +36,12 @@ def test_quantum_simulation_initialization():
     assert model.weights is not None
 
 
+import jax.numpy as jnp
 # tests/test_init_weights.py
 import pytest
-import jax.numpy as jnp
-from src.init_quantum_weights import initialize_weights, identity_initialize_weights
+
+from src.init_quantum_weights import (identity_initialize_weights,
+                                      initialize_weights)
 
 
 def test_initialize_weights():
@@ -68,14 +71,13 @@ def test_initialize_weights():
     assert len(weights.shape) == 3  # Check dimensions
 
 
+import jax.numpy as jnp
 # tests/test_aggregation.py
 import pytest
-import jax.numpy as jnp
-from src.aggregation_functions import (
-    additive_aggregation,
-    stacking_aggregation,
-    scaled_additive_aggregation,
-)
+
+from src.aggregation_functions import (additive_aggregation,
+                                       scaled_additive_aggregation,
+                                       stacking_aggregation)
 
 
 def test_additive_aggregation():
@@ -90,10 +92,11 @@ def test_additive_aggregation():
     assert object_.shape == (batch_size, embedding_dim)
 
 
+import json
+import os
+
 # tests/conftest.py
 import pytest
-import os
-import json
 
 
 @pytest.fixture
@@ -140,12 +143,13 @@ def setup_test_files(tmp_path):
 # run with pytest tests/
 
 
+import jax.numpy as jnp
 # tests/test_quantum_models_parametrized.py
 import pytest
-import jax.numpy as jnp
-from src.quantum_circuit import QuantumSimulation
-from src.neural_baseline import NeuralBaseline
+
 from src.dataclasses import TrainingConfig
+from src.neural_baseline import NeuralBaseline
+from src.quantum_circuit import QuantumSimulation
 
 MODEL_CONFIGS = [
     pytest.param(

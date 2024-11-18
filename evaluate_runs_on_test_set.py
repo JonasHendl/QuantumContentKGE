@@ -4,21 +4,21 @@
 # the results are saved in a pd.DataFrame and exported as a csv
 # the results are also printed to the console
 
-import os
-import logging
 import glob
+import logging
+import os
 from pathlib import Path
-import pandas as pd
-import optuna
-import numpy as np
-from typing import Tuple, Optional
+from typing import Optional, Tuple
 
+import numpy as np
+import optuna
+import pandas as pd
+from pykeen.datasets import get_dataset
 
 from src.dataclasses import TrainingConfig
 from src.neural_baseline import NeuralBaseline
 from src.quantum_circuit import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
-from pykeen.datasets import get_dataset
 
 
 def setup_logging():

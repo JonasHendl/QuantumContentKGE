@@ -16,7 +16,7 @@ class TimeAwareRankPruner(BasePruner):
         min_improvement: float = 0.5,  # Minimum improvement in Mean Rank
         min_epochs: int = 5,  # 5 Minimum epochs before allowing pruning
         window_size: int = 5,  # Window size for smoothing
-        max_stagnation_hours: float = 3.0,  # Maximum hours without improvement #TODO: maybe set higher
+        max_stagnation_hours: float = 2.0,  # Maximum hours without improvement #TODO: maybe set higher
         epoch_time_minutes: float = 30.0,  # Expected time per epoch
     ):
         self.patience = patience

@@ -1,7 +1,7 @@
 # Model parameters
 experiment_name: "stacking_quantum"
 model: "neural_baseline" # "quantum"
-aggregation_fn: "stacking_quantum"
+aggregation_fn: "entity_predicate_attention"
 #  "additive_quantum"
 # "scaled_additive_quantum"
 # predicate_entity_attention_without_residual
@@ -24,7 +24,7 @@ percentage_subject_predicate_low: 0
 percentage_subject_predicate_high: 1
 
 strongly_entangling_layers_low: 1
-strongly_entangling_layers_high: 5 #20
+strongly_entangling_layers_high: 1 #20
 
 dropout_low: 0.0
 dropout_high: 0.1
@@ -32,7 +32,7 @@ target_dim_digital_low: 3
 target_dim_digital_high: 3 #8
 
 #Trianing parameters
-epochs: 5
+epochs: 1
 
 batch_size_low: 6
 batch_size_high: 9
@@ -49,7 +49,7 @@ negative_samplers:
 #  - "basic"
 
 neg_per_pos_sample_low: 1
-neg_per_pos_sample_high: 9 #14
+neg_per_pos_sample_high: 1 #9
 
 
 # Embedding parameters
@@ -65,9 +65,8 @@ embedding_model_names:
 nld_keys:
   - "label"
   - "description"
-data_set_name: "fb15k237"
+data_set_name: "wn18rr"
 out_put_folder: ""
 custom_look_up_folder: "custom_look_up"
-n_trials: 10
+n_trials: 2
 base_line: None #"cosine_base_line"
-n_eval_triples: 1000

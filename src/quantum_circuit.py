@@ -12,9 +12,11 @@ from pennylane import AmplitudeEmbedding, MottonenStatePreparation
 from pennylane.measurements import ProbabilityMP
 
 from src.aggregation_functions import aggregation_fns, no_aggregation
-from src.dataclasses import create_aggregation_config, TrainingConfig
-from src.init_quantum_weights import identity_initialize_weights, initialization_fns
-from src.model_utils import _map_id_to_embedding, _sort_embeddings, ids_to_embeddings
+from src.dataclasses import TrainingConfig, create_aggregation_config
+from src.init_quantum_weights import (identity_initialize_weights,
+                                      initialization_fns)
+from src.model_utils import (_map_id_to_embedding, _sort_embeddings,
+                             ids_to_embeddings)
 from src.utils import read_json
 
 
@@ -174,8 +176,8 @@ class QuantumSimulation:
     def __init__(self, config: TrainingConfig) -> None:
         self.config = config
         self._aggregation_fn = config.aggregation_fn
-        self.id_to_entity = read_json(config.look_up_file["entity"])
-        self.id_to_relation = read_json(config.look_up_file["relation"])
+        self.id_to_entity = jax.device_put(read_json(config.look_up_file["entity"]))
+        self.id_to_relation = jax.device_put(read_json(config.look_up_file["relation"]))
         self.id_baseline = config.base_line == "id_baseline"
         self.cosine_base_line = config.base_line == "cosine_base_line"
 

@@ -36,7 +36,9 @@ def scaled_additive_aggregation(inputs, config: AggregationConfig):
 
 
 @jax.jit
-def predicate_entity_attention_aggregation(inputs, config: AggregationConfig):
+def predicate_entity_attention_aggregation_with_residual_connection(
+    inputs, config: AggregationConfig
+):
     """Enhanced aggregation strategy with bidirectional attention mechanism
 
     Args:
@@ -64,9 +66,7 @@ def predicate_entity_attention_aggregation(inputs, config: AggregationConfig):
 
 
 @jax.jit
-def predicate_entity_attention_aggregation_without_residual_connection(
-    inputs, config: AggregationConfig
-):
+def predicate_entity_attention_aggregation(inputs, config: AggregationConfig):
     """Enhanced aggregation strategy with bidirectional attention mechanism
 
     Args:
@@ -89,6 +89,34 @@ def predicate_entity_attention_aggregation_without_residual_connection(
     # Aggregate with attention and add residual connections
     subject_predicate = subject_pred_attention @ subject
     object_predicate = object_pred_attention @ object_
+
+    return subject_predicate, object_predicate
+
+
+@jax.jit
+def entity_predicate_attention_aggregation(inputs, config: AggregationConfig):
+    """Enhanced aggregation strategy with bidirectional attention mechanism
+
+    Args:
+        inputs: Shape (batch_size, 3, embedding_dim) where the three elements are
+               subject, predicate, and object embeddings respectively
+
+    Returns:
+        Tuple of (subject_predicate, object_predicate) aggregated representations
+    """
+    subject, predicate, object_ = inputs[:, 0, :], inputs[:, 1, :], inputs[:, 2, :]
+
+    # Compute attention scores for subject-predicate and object-predicate
+    # Scale by sqrt of embedding dimension for stable gradients
+    scale_factor = jnp.sqrt(predicate.shape[-1])
+    subject_pred_attention = jax.nn.softmax(
+        jnp.dot(subject, predicate.T) / scale_factor
+    )
+    object_pred_attention = jax.nn.softmax(jnp.dot(object_, predicate.T) / scale_factor)
+
+    # Aggregate with attention and add residual connections
+    subject_predicate = subject_pred_attention @ predicate
+    object_predicate = object_pred_attention @ predicate
 
     return subject_predicate, object_predicate
 
@@ -151,6 +179,7 @@ aggregation_fns = {
     "additive_quantum": additive_aggregation,
     "nlm_join_quantum": no_aggregation,
     "scaled_additive_quantum": scaled_additive_aggregation,
+    "predicate_entity_attention_with_residual": predicate_entity_attention_aggregation_with_residual_connection,
     "predicate_entity_attention": predicate_entity_attention_aggregation,
-    "predicate_entity_attention_without_residual": predicate_entity_attention_aggregation_without_residual_connection,
+    "entity_predicate_attention": entity_predicate_attention_aggregation,
 }
