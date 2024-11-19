@@ -94,17 +94,13 @@ def create_directories(search_space) -> tuple[str, str]:
     return output_dir, run_dir
 
 
-def init_n_eval_triples(study, search_space):
-    if search_space["n_eval_triples"] is None:
-        dataset = get_dataset(dataset=search_space.data_set_name)
-        num_eval_triples = dataset.validation.mapped_triples.shape[0]
-        study.set_user_attr["n_eval_triples"] = num_eval_triples
 
 
-def get_correct_eval_triples(study, search_space):
-    if search_space.n_eval_triples is None:
+def get_correct_eval_entities(search_space):
+    if search_space.n_eval_entities is None:
         dataset = get_dataset(dataset=search_space.data_set_name)
-        search_space.n_eval_triples = dataset.validation.mapped_triples.shape[0]
+        return dataset.num_entities
+    return search_space.n_eval_entities
 
 
 def setup_study(search_space, output_dir: str) -> optuna.Study:
@@ -121,6 +117,7 @@ def setup_study(search_space, output_dir: str) -> optuna.Study:
     )
 
     study.set_user_attr("output_dir", output_dir)
-    n_eval_triples = get_correct_eval_triples(study, search_space)
-    study.set_user_attr("n_eval_triples", n_eval_triples)
+    n_eval_entities = get_correct_eval_entities(search_space)
+    logging.info(f"Number of evaluation triples: {n_eval_entities}")
+    study.set_user_attr("n_eval_entities", n_eval_entities)
     return study

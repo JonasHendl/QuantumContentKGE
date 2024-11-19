@@ -42,7 +42,7 @@ class TrainingConfig(BaseModel):
     look_up_file: dict[str, str]
     data_set_name: str
     base_line: Optional[str] = None
-    n_eval_triples: Optional[int] = None
+    n_eval_entities: Optional[int] = None
 
 
 def create_aggregation_config(training_config: TrainingConfig) -> AggregationConfig:
@@ -92,4 +92,4 @@ class SearchSpace(BaseModel):
     sample_size: Optional[int] = None
     n_trials: int
     base_line: Optional[str] = None
-    n_eval_triples: Optional[int] = None
+    n_eval_entities: Optional[int] = None

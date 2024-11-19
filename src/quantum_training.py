@@ -30,27 +30,26 @@ def dry_run_trial(config) -> float:
     _ = trainer.train_epoch(1, is_dry_run=True)
     logging.info("Dry run training complete!")
     logging.info(f"Time taken for dry run: {time.time() - starting_time}")
-    for bs in range(5000, 30000, 5000):
-        starting_time = time.time()
+    starting_time = time.time()
 
-        metrics = rank_eval_pipeline(
-            trainer.model,
-            trainer.kg,
-            validation=True,
-            n_triples=5,
-            n_evaluation_entities=config.n_eval_triples,
-            batch_size=bs,
-        )
-        logging.info(
-            f"Time taken for eval batch size {bs}: {time.time() - starting_time}"
-        )
-        logging.info(f"Mean Rank:  {metrics['MR']}!")
+    metrics = rank_eval_pipeline(
+        trainer.model,
+        trainer.kg,
+        validation=True,
+        n_triples=5,
+        n_evaluation_entities=config.n_eval_entities,
+        batch_size=5000,
+    )
+    logging.info(
+        f"Time taken for eval: {time.time() - starting_time}"
+    )
+    logging.info(f"Mean Rank:  {metrics['MR']}!")
     return metrics["MR"]
 
 
 def run_trial(trial, config):
     trainer = QuantumTraining(config)
-    best_intermediate_value = intermediate_value = 200
+    best_intermediate_value = intermediate_value = 20000
     trial.set_user_attr("training_config", config.model_dump())
     for epoch in range(trainer.config.epochs):
         train_loss = trainer.train_epoch(epoch)
@@ -61,8 +60,8 @@ def run_trial(trial, config):
                 trainer.model,
                 trainer.kg,
                 validation=True,
-                n_triples=300,
-                n_evaluation_entities=config.n_eval_triples,
+                n_triples=200,
+                n_evaluation_entities=config.n_eval_entities,
             )
             trainer.report_rank_based_metrics(trial, _metrics)
             intermediate_value = _metrics["MR"]

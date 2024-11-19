@@ -32,7 +32,7 @@ target_dim_digital_low: 3
 target_dim_digital_high: 3 #8
 
 #Trianing parameters
-epochs: 1
+epochs: 2
 
 batch_size_low: 6
 batch_size_high: 9
@@ -70,3 +70,4 @@ out_put_folder: ""
 custom_look_up_folder: "custom_look_up"
 n_trials: 2
 base_line: None #"cosine_base_line"
+n_eval_entities: 100
