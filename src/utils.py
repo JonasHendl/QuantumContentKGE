@@ -101,6 +101,12 @@ def init_n_eval_triples(study, search_space):
         study.set_user_attr["n_eval_triples"] = num_eval_triples
 
 
+def get_correct_eval_triples(study, search_space):
+    if search_space.n_eval_triples is None:
+        dataset = get_dataset(dataset=search_space.data_set_name)
+        search_space.n_eval_triples = dataset.validation.mapped_triples.shape[0]
+
+
 def setup_study(search_space, output_dir: str) -> optuna.Study:
     study_name = f"{search_space.experiment_name}"
     storage_name = os.path.join(output_dir, f"{study_name}.db")
@@ -115,6 +121,6 @@ def setup_study(search_space, output_dir: str) -> optuna.Study:
     )
 
     study.set_user_attr("output_dir", output_dir)
-    study.set_user_attr("n_eval_triples", search_space.n_eval_triples)
-
+    n_eval_triples = get_correct_eval_triples(study, search_space)
+    study.set_user_attr("n_eval_triples", n_eval_triples)
     return study

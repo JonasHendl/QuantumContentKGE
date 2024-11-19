@@ -32,7 +32,7 @@ def dry_run_trial(config) -> float:
     logging.info(f"Time taken for dry run: {time.time() - starting_time}")
     for bs in range(5000, 30000, 5000):
         starting_time = time.time()
-        _ = trainer.train_epoch(1, is_dry_run=True)
+
         metrics = rank_eval_pipeline(
             trainer.model,
             trainer.kg,
@@ -41,7 +41,9 @@ def dry_run_trial(config) -> float:
             n_evaluation_entities=config.n_eval_triples,
             batch_size=bs,
         )
-        logging.info(f"Time taken for eval batch size {bs}: {time.time() - starting_time}")
+        logging.info(
+            f"Time taken for eval batch size {bs}: {time.time() - starting_time}"
+        )
         logging.info(f"Mean Rank:  {metrics['MR']}!")
     return metrics["MR"]
 
