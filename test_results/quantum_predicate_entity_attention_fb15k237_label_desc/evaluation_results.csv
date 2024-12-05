@@ -1,0 +1,2 @@
+study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
+quantum_predicate_entity_attention_fb15k237_label_desc,fb15k237,quantum,101.0,16177.019333333334,0.3340427515155906,0.334,0.334,0.334

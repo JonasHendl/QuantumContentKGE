@@ -1,0 +1,2 @@
+study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
+quantum_stacking_quantum_wn18rr_label_only,wn18rr,quantum,1.0,34.61,0.2028685600745517,0.14,0.21,0.28

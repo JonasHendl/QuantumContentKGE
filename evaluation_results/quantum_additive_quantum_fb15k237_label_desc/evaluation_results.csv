@@ -1,0 +1,2 @@
+study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
+quantum_additive_quantum_fb15k237_label_desc,fb15k237,quantum,13131.485,100.29,0.017447101187015555,0.0,0.0,0.02

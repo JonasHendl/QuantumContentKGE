@@ -10,7 +10,7 @@ from jaxlib.xla_extension import ArrayImpl
 # Dictionary mapping initialization types to their corresponding functions
 init_parameter_weights = {
     "uniform": lambda key, shape: jax.random.uniform(
-        key, shape=shape, minval=-jnp.pi, maxval=jnp.pi
+        key, shape=shape, minval=-2*jnp.pi, maxval=2*jnp.pi
     ),
     "normal": lambda key, shape: jax.random.normal(key, shape=shape),
 }

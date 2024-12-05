@@ -1,0 +1,2 @@
+study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
+neural_baseline_predicate_entity_attention_fb15k237_label_only,fb15k237,neural_baseline,5813.485,40.82,0.8009995404090421,0.8,0.8,0.8

@@ -69,7 +69,7 @@ def get_nlds(
     aggregated_nlds = {}
     for id, nld in id_2_nld.items():
         nld_values = " ".join(
-            str(nld.get(key)) for key in nld_keys if nld.get(key) is not None
+            str(nld.get(key)).replace("_", " ") for key in nld_keys if nld.get(key) is not None
         )
 
         if not nld_values:

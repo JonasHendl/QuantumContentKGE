@@ -1,0 +1,2 @@
+study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
+quantum_stacking_quantum_fb15k237_label_desc,fb15k237,quantum,13741.0,101.3,0.01897982089610282,0.0,0.01,0.01

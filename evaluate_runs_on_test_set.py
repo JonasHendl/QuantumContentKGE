@@ -185,6 +185,8 @@ def evaluate_study_directory(
 
     # Save results to CSV
     if results:
+        output_file = os.path.join(output_file, study_name,"evaluation_results.csv") #we set name to last study incase it was only one
+        os.makedirs(os.path.dirname(output_file), exist_ok=True)
         try:
             df = pd.DataFrame(results)
             df.to_csv(output_file, index=False)
@@ -211,7 +213,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--output",
         type=str,
-        default="evaluation_results.csv",
+        default="test_results",
         help="Output CSV file path (default: evaluation_results.csv)",
     )
     parser.add_argument(
@@ -245,7 +247,7 @@ if __name__ == "__main__":
     # Validate output directory exists
     output_dir = os.path.dirname(output_file)
     if output_dir and not os.path.exists(output_dir):
-        raise ValueError(f"Output directory does not exist: {output_dir}")
+        os.makedirs(output_dir, exist_ok=True)
 
     setup_logging()
     evaluate_study_directory(

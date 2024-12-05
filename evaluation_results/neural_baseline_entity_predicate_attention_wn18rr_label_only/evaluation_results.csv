@@ -1,0 +1,2 @@
+study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
+neural_baseline_entity_predicate_attention_wn18rr_label_only,wn18rr,neural_baseline,1.0,1.0,1.0,1.0,1.0,1.0
