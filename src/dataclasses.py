@@ -23,6 +23,8 @@ class AggregationConfig(NamedTuple):
 class TrainingConfig(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
     model: str
+    circuit_type: str
+    layer_type: str
     aggregation_fn: str
     init_weights_equally: bool
     init_strategy: str
@@ -30,8 +32,9 @@ class TrainingConfig(BaseModel):
     percentage_subject_predicate: Optional[float] = None
     num_heads: Optional[int] = None
     strongly_entangling_layers: int
+
     dropout: float
-    target_dim_digital: int
+    number_qubits: int
     weights_path: Optional[str] = None
     epochs: int
     batch_size: int
@@ -55,6 +58,8 @@ def create_aggregation_config(training_config: TrainingConfig) -> AggregationCon
 
 class SearchSpace(BaseModel):
     model: str
+    circuit_type: str
+    layer_type: str
     experiment_name: str
     aggregation_fn: str
     init_weights_equally: list[bool]
@@ -66,8 +71,8 @@ class SearchSpace(BaseModel):
     strongly_entangling_layers_high: int
     dropout_low: float
     dropout_high: float
-    target_dim_digital_low: int
-    target_dim_digital_high: int
+    number_qubits_low: int
+    number_qubits_high: int
 
     epochs: int
     batch_size_low: int

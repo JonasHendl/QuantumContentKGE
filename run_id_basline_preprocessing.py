@@ -1,8 +1,9 @@
 import argparse
 import os
 
-from src.preprocessing import \
-    CreateIDVectorLookupTable  # Make sure to update the import
+from src.preprocessing import (
+    CreateIDVectorLookupTable,
+)  # Make sure to update the import
 from src.utils import load_search_space
 
 parser = argparse.ArgumentParser(

@@ -11,23 +11,38 @@ from pykeen.datasets import get_dataset
 
 from src.custom_pruners import TimeAwareRankPruner
 from src.dataclasses import SearchSpace, negative_samplers
+from src.quantum_models import digital_dim_for_qubit
+
+
+def determine_target_dim(config, number_qubits):
+    embedding_efficiency = (
+        digital_dim_for_qubit)[config.circuit_type]
+    print(number_qubits)
+    digital_dims = embedding_efficiency(number_qubits)
+    if config.aggregation_fn == "concatenate":
+        return digital_dims / 2
+    return digital_dims
 
 
 def read_json(file_path):
     with open(os.path.join(file_path), "r", encoding="utf-8") as j:
         return json.loads(j.read())
 
+def cleaned_file_name(file_name):
+    return file_name.replace(" ", "_").replace("/", "_").replace("\"", "")
 
 def generate_output_path(search_space, model_name, method, target_dim, _is_relation):
-    _dir = os.path.join(search_space.out_put_folder, search_space.custom_look_up_folder)
+    _dir = os.path.join(search_space.custom_look_up_folder)
     os.makedirs(_dir, exist_ok=True)
     if _is_relation:
         _type = "relation"
     else:
         _type = "entity"
+    file_name = f"{_type}_{model_name}_reduced_embeddings_{method}_{target_dim}d_cont_{'_'.join(search_space.nld_keys)}.json"
+    file_name = cleaned_file_name(file_name)
     path = os.path.join(
         str(_dir),
-        f"{_type}_{model_name}_reduced_embeddings_{method}_{target_dim}d.json",
+        file_name,
     )
     return path
 
@@ -94,8 +109,6 @@ def create_directories(search_space) -> tuple[str, str]:
     return output_dir, run_dir
 
 
-
-
 def get_correct_eval_entities(search_space):
     if search_space.n_eval_entities is None:
         dataset = get_dataset(dataset=search_space.data_set_name)
@@ -108,7 +121,7 @@ def setup_study(search_space, output_dir: str) -> optuna.Study:
     storage_name = os.path.join(output_dir, f"{study_name}.db")
 
     study = optuna.create_study(
-        sampler=TPESampler(n_startup_trials=200),
+        sampler=TPESampler(n_startup_trials=100),
         direction="minimize",
         pruner=TimeAwareRankPruner(),
         storage=f"sqlite:///{storage_name}",

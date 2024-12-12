@@ -7,8 +7,7 @@ from sympy.physics.vector.printing import params
 
 from src.aggregation_functions import aggregation_fns, no_aggregation
 from src.dataclasses import create_aggregation_config
-from src.model_utils import (_map_id_to_embedding, _sort_embeddings,
-                             ids_to_embeddings)
+from src.model_utils import _map_id_to_embedding, _sort_embeddings, ids_to_embeddings
 from src.utils import read_json
 
 
@@ -193,7 +192,7 @@ class NeuralBaseline:
         self.aggregation_config = create_aggregation_config(config)
 
         # Neural network setup
-        self.input_dim = config.target_dim_digital
+        self.input_dim = config.number_qubits
         self.hidden_sizes = [64, 32, 16, 1]
         self.init_params, self.forward_fn = create_mlp(self.hidden_sizes)
 

@@ -12,7 +12,7 @@ from optuna.pruners import BasePruner
 class TimeAwareRankPruner(BasePruner):
     def __init__(
         self,
-        patience: int = 5,  # Number of epochs to wait for improvement
+        patience: int = 6,  # Number of epochs to wait for improvement
         min_improvement: float = 0.5,  # Minimum improvement in Mean Rank
         min_epochs: int = 5,  # 5 Minimum epochs before allowing pruning
         window_size: int = 5,  # Window size for smoothing
@@ -79,7 +79,9 @@ class TimeAwareRankPruner(BasePruner):
             # if we did not reach the top 5% of evaluation triples, we prune.
             perc_eval_triples = study.user_attrs["n_eval_entities"] * 0.05
             if trial.intermediate_values[step] > perc_eval_triples:
-                logging.info(f"Pruning trial {trial_id} due to failing to reach sub 10%  performance.")
+                logging.info(
+                    f"Pruning trial {trial_id} due to failing to reach sub 10%  performance."
+                )
                 return True
         # if the user attribute is not set, the other conditions apply
         except KeyError:

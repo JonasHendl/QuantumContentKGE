@@ -3,7 +3,7 @@ import jax.numpy as jnp
 import pytest
 
 from src.dataclasses import AggregationConfig, TrainingConfig
-from src.quantum_circuit import QuantumSimulation, circuit
+from src.quantum_simulation import QuantumSimulation, circuit
 
 
 def test_quantum_simulation_initialization():
@@ -37,11 +37,11 @@ def test_quantum_simulation_initialization():
 
 
 import jax.numpy as jnp
+
 # tests/test_init_weights.py
 import pytest
 
-from src.init_quantum_weights import (identity_initialize_weights,
-                                      initialize_weights)
+from src.init_quantum_weights import identity_initialize_weights, initialize_weights
 
 
 def test_initialize_weights():
@@ -72,12 +72,15 @@ def test_initialize_weights():
 
 
 import jax.numpy as jnp
+
 # tests/test_aggregation.py
 import pytest
 
-from src.aggregation_functions import (additive_aggregation,
-                                       scaled_additive_aggregation,
-                                       stacking_aggregation)
+from src.aggregation_functions import (
+    additive_aggregation,
+    scaled_additive_aggregation,
+    stacking_aggregation,
+)
 
 
 def test_additive_aggregation():
@@ -144,18 +147,19 @@ def setup_test_files(tmp_path):
 
 
 import jax.numpy as jnp
+
 # tests/test_quantum_models_parametrized.py
 import pytest
 
 from src.dataclasses import TrainingConfig
 from src.neural_baseline import NeuralBaseline
-from src.quantum_circuit import QuantumSimulation
+from src.quantum_simulation import QuantumSimulation
 
 MODEL_CONFIGS = [
     pytest.param(
         {
             "model": "stacking_quantum",
-            "target_dim_digital": 64,
+            "number_qubits": 64,
             "strongly_entangling_layers": 2,
         },
         id="stacking-quantum-64d",
@@ -163,7 +167,7 @@ MODEL_CONFIGS = [
     pytest.param(
         {
             "model": "stacking_quantum",
-            "target_dim_digital": 32,
+            "number_qubits": 32,
             "strongly_entangling_layers": 4,
         },
         id="stacking-quantum-32d",
@@ -171,7 +175,7 @@ MODEL_CONFIGS = [
     pytest.param(
         {
             "model": "neural_baseline",
-            "target_dim_digital": 64,
+            "number_qubits": 64,
             "strongly_entangling_layers": 2,
         },
         id="neural-baseline-64d",
@@ -216,7 +220,7 @@ def test_model_initialization(model_config, sample_config):
     assert model is not None
     assert model.weights is not None
     if hasattr(model, "max_wire"):
-        expected_wires = int(jnp.log2(config.target_dim_digital))
+        expected_wires = int(jnp.log2(config.number_qubits))
         assert model.max_wire == expected_wires
 
 
@@ -282,7 +286,7 @@ def test_data_processing(data_config, setup_test_files):
         "init_distribution": "uniform",
         "strongly_entangling_layers": 2,
         "dropout": 0.1,
-        "target_dim_digital": 64,
+        "number_qubits": 64,
         "epochs": 10,
         "learning_rate": 0.001,
         "loss_fn": "mean_squared_error",
@@ -344,15 +348,15 @@ def test_training_configurations(train_config, sample_config, setup_test_files):
 # Performance tests with different model sizes
 PERFORMANCE_CONFIGS = [
     pytest.param(
-        {"target_dim_digital": 16, "strongly_entangling_layers": 2, "batch_size": 32},
+        {"number_qubits": 16, "strongly_entangling_layers": 2, "batch_size": 32},
         id="small-model",
     ),
     pytest.param(
-        {"target_dim_digital": 64, "strongly_entangling_layers": 4, "batch_size": 64},
+        {"number_qubits": 64, "strongly_entangling_layers": 4, "batch_size": 64},
         id="medium-model",
     ),
     pytest.param(
-        {"target_dim_digital": 128, "strongly_entangling_layers": 6, "batch_size": 128},
+        {"number_qubits": 128, "strongly_entangling_layers": 6, "batch_size": 128},
         id="large-model",
     ),
 ]

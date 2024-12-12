@@ -8,12 +8,35 @@ import pennylane as qml
 from jaxlib.xla_extension import ArrayImpl
 
 # Dictionary mapping initialization types to their corresponding functions
-init_parameter_weights = {
+init_parameter_weights_twos = {
+    "uniform": lambda key, shapes: [
+        jax.random.uniform(
+            jax.random.fold_in(key, i),
+            shape=(s if isinstance(s, tuple) else (s,)),
+            minval=-4 * jnp.pi,
+            maxval=4 * jnp.pi,
+        )
+        for i, s in enumerate(shapes)
+    ],
+    "normal": lambda key, shapes: [
+        jax.random.normal(
+            jax.random.fold_in(key, i), shape=(s if isinstance(s, tuple) else (s,))
+        )
+        for i, s in enumerate(shapes)
+    ],
+}
+init_parameter_weights_strongly = {
     "uniform": lambda key, shape: jax.random.uniform(
-        key, shape=shape, minval=-2*jnp.pi, maxval=2*jnp.pi
+        key, shape=shape, minval=-4*jnp.pi, maxval=4*jnp.pi
     ),
     "normal": lambda key, shape: jax.random.normal(key, shape=shape),
 }
+
+def make_negative(weights):
+    if isinstance(weights[0], list):
+        return [[-x for x in sublist] for sublist in weights]
+    else:
+        return [-x for x in weights]
 
 
 def initialize_weights(
@@ -38,8 +61,16 @@ def initialize_weights(
         return jnp.load(config.weights_path)
 
     n_layers = config.strongly_entangling_layers
-    shape = qml.StronglyEntanglingLayers.shape(n_layers=n_layers, n_wires=max_wire)
-    return init_parameter_weights[init_type](jax.random.PRNGKey(key), shape)
+    if config.layer_type == "strongly_entangling":
+        shape = qml.StronglyEntanglingLayers.shape(n_layers=n_layers, n_wires=max_wire)
+        return init_parameter_weights_strongly[init_type](jax.random.PRNGKey(key), shape)
+
+    elif config.layer_type == "simplified_two_design":
+        shape = qml.SimplifiedTwoDesign.shape(n_layers=n_layers, n_wires=max_wire)
+        return init_parameter_weights_twos[init_type](jax.random.PRNGKey(key), shape)
+    else:
+        raise ValueError(f"Unsupported layer type: {config.layer_type}")
+
 
 
 def identity_initialize_weights(
@@ -114,16 +145,15 @@ def initialize_identity_blocks(
         n_layers=layers_per_block, n_wires=n_wires
     )
 
-    def initialize_single_block(key: jax.random.PRNGKey) -> jnp.ndarray:
+    def initialize_single_block(key: jax.random.PRNGKey) -> list:
         # Initialize first half of the block using specified distribution
         key1, key2 = jax.random.split(key)
-        first_half = init_parameter_weights[init_type](key1, shape=block_shape)
+        first_half = init_parameter_weights[init_type](key1, block_shape)
 
         # Initialize second half to be the inverse of the first half
-        second_half = -first_half
+        second_half = make_negative(first_half)
 
-        # Combine both halves
-        return jnp.concatenate([first_half, second_half])
+        return [first_half, second_half]
 
     # Initialize all blocks
     blocks = []

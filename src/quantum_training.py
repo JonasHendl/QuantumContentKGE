@@ -12,7 +12,7 @@ from pykeen.datasets import get_dataset
 
 from src.dataclasses import TrainingConfig, loss_fns
 from src.neural_baseline import NeuralBaseline
-from src.quantum_circuit import QuantumSimulation
+from src.quantum_simulation import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
 from src.utils import corrupt_triples
 
@@ -28,8 +28,17 @@ def dry_run_trial(config) -> float:
     starting_time = time.time()
     logging.info("Dry run training starting ...")
     _ = trainer.train_epoch(1, is_dry_run=True)
+    """head_mu = trainer.model.aggregated_inputs[:, 0, :].mean()
+    tail_mu = trainer.model.aggregated_inputs[:, 1, :].mean()
+    head_sigma = trainer.model.aggregated_inputs[:, 0, :].std()
+    tail_sigma = trainer.model.aggregated_inputs[:, 1, :].std()
+    head_max = trainer.model.aggregated_inputs[:, 0, :].max()
+    tail_max = trainer.model.aggregated_inputs[:, 1, :].max()
+    logging.info(f"Head mu: {head_mu}, Tail mu: {tail_mu}")
+    logging.info(f"Head sigma: {head_sigma}, Tail sigma: {tail_sigma}")
+    logging.info(f"Head max: {head_max}, Tail max: {tail_max}")
     logging.info("Dry run training complete!")
-    logging.info(f"Time taken for dry run: {time.time() - starting_time}")
+    logging.info(f"Time taken for dry run: {time.time() - starting_time}")"""
     starting_time = time.time()
 
     metrics = rank_eval_pipeline(
@@ -40,9 +49,7 @@ def dry_run_trial(config) -> float:
         n_evaluation_entities=config.n_eval_entities,
         batch_size=5000,
     )
-    logging.info(
-        f"Time taken for eval: {time.time() - starting_time}"
-    )
+    logging.info(f"Time taken for eval: {time.time() - starting_time}")
     logging.info(f"Mean Rank:  {metrics['MR']}!")
     return metrics["MR"]
 
@@ -60,7 +67,7 @@ def run_trial(trial, config):
                 trainer.model,
                 trainer.kg,
                 validation=True,
-                n_triples=200,
+                n_triples=300,
                 n_evaluation_entities=config.n_eval_entities,
             )
             trainer.report_rank_based_metrics(trial, _metrics)
@@ -71,11 +78,10 @@ def run_trial(trial, config):
             trial.set_user_attr(
                 "best_intermediate_value", (best_intermediate_value, epoch)
             )
-            trial.set_user_attr("weights", trainer.model.serialized_weights)
+            trial.set_user_attr("best_weights", trainer.model.serialized_weights)
 
         if trial.should_prune():
             return intermediate_value  # pretend trials did complete to optuna
-    trial.set_user_attr("weights", trainer.model.serialized_weights)
     return intermediate_value  # metrics["MR"]
 
 
@@ -89,7 +95,7 @@ class QuantumTraining:
         torch.cuda.empty_cache()
         logging.info(f"Starting training with config: {config}")
         if config.aggregation_fn in ["stacking_quantum"]:
-            config.target_dim_digital = config.target_dim_digital * 2
+            config.number_qubits = config.number_qubits * 2
         if config.model in ["neural_baseline"]:
             self.model = NeuralBaseline(config)
         else:
@@ -112,7 +118,7 @@ class QuantumTraining:
 
     def loss_fn(self, weights, inputs, labels, batch_key):
         predictions = self.model.forward(
-            inputs, weights, self.config.dropout, is_training=True, rng_keys=batch_key
+            inputs, weights, self.config.dropout, rng_keys=batch_key
         )
         cost = self.cost_fn(predictions, labels)
         return cost
@@ -125,9 +131,7 @@ class QuantumTraining:
         for batch in batches:
             inputs, labels = batch[:, :-1], batch[:, -1]
             inputs = jnp.array(inputs)
-            predictions = self.model.forward(
-                inputs, self.model.weights, dropout=0.0, is_training=False
-            )
+            predictions = self.model.forward(inputs, self.model.weights, dropout=0.0)
             loss.append(self.cost_fn(predictions, labels))
         average_loss = np.mean(loss)
         logging.info(f"Validation loss: {average_loss}")

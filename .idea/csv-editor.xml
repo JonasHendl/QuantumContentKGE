@@ -10,6 +10,41 @@
             </Attribute>
           </value>
         </entry>
+        <entry key="\evaluation_results\quantum_predicate_entity_attention_fb15k237_label_desc\evaluation_results.csv">
+          <value>
+            <Attribute>
+              <option name="separator" value="," />
+            </Attribute>
+          </value>
+        </entry>
+        <entry key="\evaluation_results\quantum_predicate_entity_attention_wn18rr_label_only\evaluation_results.csv">
+          <value>
+            <Attribute>
+              <option name="separator" value="," />
+            </Attribute>
+          </value>
+        </entry>
+        <entry key="\test_results\local_test\evaluation_results.csv">
+          <value>
+            <Attribute>
+              <option name="separator" value="," />
+            </Attribute>
+          </value>
+        </entry>
+        <entry key="\test_results\quantum_predicate_entity_attention_fb15k237_label_desc\evaluation_results.csv">
+          <value>
+            <Attribute>
+              <option name="separator" value="," />
+            </Attribute>
+          </value>
+        </entry>
+        <entry key="\test_results\quantum_predicate_entity_attention_wn18rr_label_only\evaluation_results.csv">
+          <value>
+            <Attribute>
+              <option name="separator" value="," />
+            </Attribute>
+          </value>
+        </entry>
       </map>
     </option>
   </component>

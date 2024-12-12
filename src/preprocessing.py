@@ -10,12 +10,11 @@ import torch
 from pykeen.datasets import get_dataset
 from sentence_transformers import SentenceTransformer
 from sklearn.decomposition import PCA
-from torch.cuda.nccl import unique_id
 from tqdm import tqdm
 from transformers import AutoModel, AutoTokenizer
 from umap import UMAP
 
-from src.utils import generate_output_path, read_json
+from src.utils import generate_output_path, read_json, determine_target_dim
 
 logging.basicConfig(level=logging.INFO)
 
@@ -24,6 +23,7 @@ EMBEDDING_MODEL_LOOKUP = {
         "paraphrase-MiniLM-L6-v2",
         "all-MiniLM-L6-v2",
         "all-mpnet-base-v2",
+        "jinaai/jina-embeddings-v3",
     ],
     "huggingface": [
         "distilbert-base-uncased",
@@ -32,6 +32,7 @@ EMBEDDING_MODEL_LOOKUP = {
         "xlm-roberta-base",
     ],
 }
+
 
 MODEL_TYPE_LOOKUP = {
     model_name: "sentence_transformer"
@@ -69,7 +70,9 @@ def get_nlds(
     aggregated_nlds = {}
     for id, nld in id_2_nld.items():
         nld_values = " ".join(
-            str(nld.get(key)).replace("_", " ") for key in nld_keys if nld.get(key) is not None
+            str(nld.get(key)).replace("_", " ")
+            for key in nld_keys
+            if nld.get(key) is not None
         )
 
         if not nld_values:
@@ -99,7 +102,7 @@ def _initialize_embedding_models(embedding_models):
     for model_name in embedding_models:
         model_type = MODEL_TYPE_LOOKUP.get(model_name, "sentence_transformer")
         if model_type == "sentence_transformer":
-            embedding_model = SentenceTransformer(model_name)
+            embedding_model = SentenceTransformer(model_name, trust_remote_code=True)
             embedding_model.to(device)
             embedding_model_dicts[model_name] = embedding_model
         elif model_type == "huggingface":
@@ -129,7 +132,7 @@ def embed(texts: list[str], model_name: str, embedding_model: object) -> np.ndar
         logging.info(f"Embedding with {model_name} (SentenceTransformer)...")
         return (
             embedding_model.encode(
-                texts, convert_to_tensor=True, show_progress_bar=True
+                texts, convert_to_tensor=True, show_progress_bar=True, task="text-matching"
             )
             .to("cpu")
             .numpy()
@@ -199,6 +202,38 @@ class CreateEmbeddingLookupTable:
             config.embedding_model_names
         )
 
+    def check_if_already_exists(self, output_path: str) -> bool:
+        if os.path.exists(output_path):
+            logging.warning(
+                f"Embeddings already exist at {output_path}. Skipping generation."
+            )
+            return True
+        return False
+
+    def generate_embeddings(
+        self,
+        output_path: str,
+        method: str,
+        target_dim: int,
+        _is_relation: bool,
+        joint_embeddings: list[np.ndarray[np.ndarray]],
+        embeddings_dict: dict[int, np.ndarray],
+    ) -> None:
+
+        dim_reducer = fit_dim_reducer(joint_embeddings, target_dim, method=method)
+        embeddings = list(embeddings_dict.values())  # [a, b, c]
+        unique_ids = list(embeddings_dict.keys())  # [0, 2, 3]
+
+        reduced_embeddings = reduce_embeddings(
+            dim_reducer, embeddings
+        )  # TODO: test if order does not change
+        # make reduced embeddings 32bit float
+        reduced_embeddings = np.array(reduced_embeddings, dtype=jax.numpy.ones(1).dtype)
+        id_to_reduced_embed = {
+            id: reduced_embeddings[idx] for idx, id in enumerate(unique_ids)
+        }
+        self.save_reduced_embeddings(output_path, id_to_reduced_embed, target_dim)
+
     def reduce_embeddings(
         self,
         embeddings_dict: dict[int, np.ndarray],
@@ -207,15 +242,16 @@ class CreateEmbeddingLookupTable:
         _is_relation: bool,
     ):
         """Reduces dimensionality of embeddings using PCA and UMAP, and saves the results."""
-        for target_dim in tqdm(
+        for number_qubits in tqdm(
             range(
-                self.search_space_config.target_dim_digital_low,
-                self.search_space_config.target_dim_digital_high + 1,
+                self.search_space_config.number_qubits_low,
+                self.search_space_config.number_qubits_high + 1,
             )
         ):
-            target_dim = 2**target_dim
             for method in self.dimensionality_reduction_models:
-
+                target_dim = determine_target_dim(
+                    self.search_space_config, number_qubits
+                )
                 output_path = generate_output_path(
                     self.search_space_config,
                     model_name,
@@ -223,27 +259,15 @@ class CreateEmbeddingLookupTable:
                     target_dim,
                     _is_relation,
                 )
-                if os.path.exists(output_path):
-                    logging.info(f"Skipping already existing file: {output_path}")
+                if self.check_if_already_exists(output_path):
                     continue
-                dim_reducer = fit_dim_reducer(
-                    joint_embeddings, target_dim, method=method
-                )
-                embeddings = list(embeddings_dict.values())  # [a, b, c]
-                unique_ids = list(embeddings_dict.keys())  # [0, 2, 3]
-
-                reduced_embeddings = reduce_embeddings(
-                    dim_reducer, embeddings
-                )  # TODO: test if order does not change
-                # make reduced embeddings 32bit float
-                reduced_embeddings = np.array(
-                    reduced_embeddings, dtype=jax.numpy.ones(1).dtype
-                )
-                id_to_reduced_embed = {
-                    id: reduced_embeddings[idx] for idx, id in enumerate(unique_ids)
-                }
-                self.save_reduced_embeddings(
-                    output_path, id_to_reduced_embed, target_dim
+                self.generate_embeddings(
+                    output_path,
+                    method,
+                    target_dim,
+                    _is_relation,
+                    joint_embeddings,
+                    embeddings_dict,
                 )
 
     def save_reduced_embeddings(self, output_path, id_to_reduced_embed, model_name):
@@ -344,7 +368,7 @@ class CreateIDVectorLookupTable:
 
         # Generate vectors for different dimensions
         for dim_power in range(
-            self.config.target_dim_digital_low, self.config.target_dim_digital_high + 1
+            self.config.number_qubits_low, self.config.number_qubits_high + 1
         ):
             dimensions = 2**dim_power
             logging.info(f"Generating {dimensions}-dimensional vectors...")

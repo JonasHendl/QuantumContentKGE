@@ -38,13 +38,15 @@ jaxlib = [
 ]
 torch = [
     #{version = "2.2.1+cu121", source = "torch", platform = "linux"},
-    {version = "^2", platform = "win32"}
+    {version = "^2",  source = "torch"}
 ]
 torchvision = "*"
 #torchvision = {version = "^0.17.1+cu121", source = "torch", platform = "linux"}
 #nvidia-cudnn-cu12 = {version = "8.9.2.26", platform = "linux"} #was 8.9.7.29
 matplotlib = "^3.9.2"
 pytest = "^8.3.3"
+einops = "^0.8.0"
+transformers = "^4.0.0"
 
 [tool.poetry.group.dev.dependencies]
 pykeen = "^1.10.2"

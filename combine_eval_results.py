@@ -9,8 +9,7 @@ import logging
 def setup_logging():
     """Configure logging settings."""
     logging.basicConfig(
-        level=logging.INFO,
-        format='%(asctime)s - %(levelname)s - %(message)s'
+        level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
     )
 
 
@@ -19,7 +18,7 @@ def find_csv_files(directory):
     csv_files = []
     for root, _, files in os.walk(directory):
         for file in files:
-            if file.endswith('.csv'):
+            if file.endswith(".csv"):
                 csv_files.append(os.path.join(root, file))
     return csv_files
 
@@ -27,7 +26,7 @@ def find_csv_files(directory):
 def process_csv_file(file_path):
     """Extract the content row from a CSV file."""
     try:
-        with open(file_path, 'r', newline='', encoding='utf-8') as csvfile:
+        with open(file_path, "r", newline="", encoding="utf-8") as csvfile:
             reader = csv.reader(csvfile)
             header = next(reader)  # Skip the header row
             content = next(reader, None)  # Get the content row
@@ -46,65 +45,65 @@ def process_csv_file(file_path):
 def transform_results(df):
     """Transform the combined results into the desired format."""
     # Split into label_only and label_desc
-    df['label_type'] = df['study_name'].apply(lambda x: 'label_only' if x.endswith('label_only') else 'label_desc')
+    df["label_type"] = df["study_name"].apply(
+        lambda x: "label_only" if x.endswith("label_only") else "label_desc"
+    )
 
     # Extract base model name
-    df['base_model'] = df['study_name'].apply(lambda x: '_'.join(x.split('_')[:-3]))
+    df["base_model"] = df["study_name"].apply(lambda x: "_".join(x.split("_")[:-3]))
 
     # Create pairs of quantum and neural baseline models
     model_pairs = []
-    quantum_models = df[df['base_model'].str.startswith('quantum_')]['base_model'].unique()
+    quantum_models = df[df["base_model"].str.startswith("quantum_")][
+        "base_model"
+    ].unique()
 
     for q_model in quantum_models:
-        neural_model = 'neural_baseline_' + q_model[8:]
+        neural_model = "neural_baseline_" + q_model[8:]
         model_pairs.append((q_model, neural_model))
 
     # Sort by label_type first
-    df = df.sort_values(['label_type', 'base_model', 'data_set'])
+    df = df.sort_values(["label_type", "base_model", "data_set"])
 
     # Create separate dataframes for each metric and reshape them
-    metrics = ['MR', 'MRR', 'Hits@1', 'Hits@3', 'Hits@10']
+    metrics = ["MR", "MRR", "Hits@1", "Hits@3", "Hits@10"]
     results = {}
 
     for metric in metrics:
         pivot_df = pd.pivot_table(
             df,
             values=metric,
-            index=['base_model', 'label_type'],
-            columns=['data_set'],
-            aggfunc='first'
+            index=["base_model", "label_type"],
+            columns=["data_set"],
+            aggfunc="first",
         ).reset_index()
 
-        pivot_df = pivot_df.rename(columns={
-            'fb15k237': f'{metric}_fb15k237',
-            'wn18rr': f'{metric}_wn18rr'
-        })
+        pivot_df = pivot_df.rename(
+            columns={"fb15k237": f"{metric}_fb15k237", "wn18rr": f"{metric}_wn18rr"}
+        )
 
         results[metric] = pivot_df
 
     # Merge all metrics
-    final_df = results['MR']
+    final_df = results["MR"]
     for metric in metrics[1:]:
         final_df = pd.merge(
             final_df,
-            results[metric].drop(['base_model', 'label_type'], axis=1),
+            results[metric].drop(["base_model", "label_type"], axis=1),
             left_index=True,
-            right_index=True
+            right_index=True,
         )
 
     # Sort rows to alternate between quantum and neural baseline models
     ordered_rows = []
-    for label_type in ['label_only', 'label_desc']:
+    for label_type in ["label_only", "label_desc"]:
         for q_model, n_model in model_pairs:
-            ordered_rows.extend([
-                (q_model, label_type),
-                (n_model, label_type)
-            ])
+            ordered_rows.extend([(q_model, label_type), (n_model, label_type)])
 
     # Reindex the dataframe
-    final_df['sort_key'] = list(zip(final_df['base_model'], final_df['label_type']))
-    final_df = final_df[final_df['sort_key'].isin(ordered_rows)]
-    final_df = final_df.set_index('sort_key').loc[ordered_rows].reset_index(drop=True)
+    final_df["sort_key"] = list(zip(final_df["base_model"], final_df["label_type"]))
+    final_df = final_df[final_df["sort_key"].isin(ordered_rows)]
+    final_df = final_df.set_index("sort_key").loc[ordered_rows].reset_index(drop=True)
 
     return final_df
 
@@ -136,9 +135,21 @@ def write_combined_csv(output_path, data):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Combine content rows from multiple CSV files')
-    parser.add_argument('--directory', default="evaluation_results", type=str, help='Directory to search for CSV files')
-    parser.add_argument('--output', default="combined_evaluation_results.csv", type=str, help='Output CSV file path')
+    parser = argparse.ArgumentParser(
+        description="Combine content rows from multiple CSV files"
+    )
+    parser.add_argument(
+        "--directory",
+        default="evaluation_results",
+        type=str,
+        help="Directory to search for CSV files",
+    )
+    parser.add_argument(
+        "--output",
+        default="combined_evaluation_results.csv",
+        type=str,
+        help="Output CSV file path",
+    )
     args = parser.parse_args()
 
     setup_logging()
@@ -167,7 +178,9 @@ def main():
     # Write combined and transformed output
     if processed_data:
         if write_combined_csv(args.output, processed_data):
-            logging.info(f"Successfully combined and transformed {len(processed_data)} files into {args.output}")
+            logging.info(
+                f"Successfully combined and transformed {len(processed_data)} files into {args.output}"
+            )
         else:
             logging.error("Failed to write output file")
     else:

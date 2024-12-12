@@ -17,7 +17,7 @@ from pykeen.datasets import get_dataset
 
 from src.dataclasses import TrainingConfig
 from src.neural_baseline import NeuralBaseline
-from src.quantum_circuit import QuantumSimulation
+from src.quantum_simulation import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
 
 
@@ -70,7 +70,7 @@ def get_best_trial_artifacts(
 
     if (
         "training_config" not in best_trial.user_attrs
-        or "weights" not in best_trial.user_attrs
+        or "best_weights" not in best_trial.user_attrs
     ):
         return None, None
 
@@ -82,7 +82,7 @@ def get_best_trial_artifacts(
         }
 
     config = TrainingConfig(**config_dict)
-    raw_weights = best_trial.user_attrs["weights"]
+    raw_weights = best_trial.user_attrs["best_weights"]
     print(f"Model type: {config.model}")
 
     weights = raw_weights  # Keep original structure initially
@@ -185,7 +185,9 @@ def evaluate_study_directory(
 
     # Save results to CSV
     if results:
-        output_file = os.path.join(output_file, study_name,"evaluation_results.csv") #we set name to last study incase it was only one
+        output_file = os.path.join(
+            output_file, study_name, "evaluation_results.csv"
+        )  # we set name to last study incase it was only one
         os.makedirs(os.path.dirname(output_file), exist_ok=True)
         try:
             df = pd.DataFrame(results)

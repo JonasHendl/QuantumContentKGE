@@ -9,7 +9,7 @@ def find_db_files(directory):
     db_files = []
     for root, _, files in os.walk(directory):
         for file in files:
-            if file.endswith('.db'):
+            if file.endswith(".db"):
                 db_files.append(os.path.join(root, file))
     return db_files
 
@@ -35,8 +35,15 @@ def get_last_trial_number(db_path):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Find Optuna databases and their last trial numbers')
-    parser.add_argument('--directory', type=str, default="outputs/hpc", help='Directory to search for .db files')
+    parser = argparse.ArgumentParser(
+        description="Find Optuna databases and their last trial numbers"
+    )
+    parser.add_argument(
+        "--directory",
+        type=str,
+        default="outputs/hpc",
+        help="Directory to search for .db files",
+    )
     args = parser.parse_args()
 
     # Ensure the directory exists
