@@ -2,12 +2,13 @@ import logging
 
 import jax.numpy as jnp
 import numpy as np
+from pennylane.numpy import NonDifferentiableError
 from tqdm import tqdm
 
 
 def aggregate_metrics(ranks):
     metrics = {
-        "MR": mean_rank(ranks),
+        "MR": calc_mean_rank(ranks),
         "MRR": mean_reciprocal_rank(ranks),
         "Hits@1": hits_at_k(ranks, 1),
         "Hits@3": hits_at_k(ranks, 3),
@@ -16,7 +17,7 @@ def aggregate_metrics(ranks):
     return metrics
 
 
-def mean_rank(ranks):
+def calc_mean_rank(ranks):
     return np.mean(ranks)
 
 
@@ -65,12 +66,53 @@ def evaluate_model(model, triples, batch_size):
     return scores
 
 
-def sample_for_fast_evaluation(array, n_triples=None) -> np.ndarray:
+def sample_for_fast_evaluation(array, n_triples=None) -> tuple:
     if n_triples is None or array.shape[0] < n_triples:
-        return array
-    rng = np.random.default_rng(seed=2704)
-    return array[rng.choice(array.shape[0], size=n_triples, replace=False)]
+        return array, np.array([])
 
+    rng = np.random.default_rng(seed=2704)
+    sampled_indices = rng.choice(array.shape[0], size=n_triples, replace=False)
+
+    all_indices = np.arange(array.shape[0])
+    remaining_indices = np.setdiff1d(all_indices, sampled_indices)
+
+    return array[sampled_indices], array[remaining_indices]
+
+def realistic_rank_triple(model, true_triple_to_eval, all_unique_entities, all_known_triples, n_evaluation_entities, batch_size, ranks):
+    adjust_for_1_indexing = 1
+    score = model.forward(
+        np.expand_dims(true_triple_to_eval, axis=0),
+        model.weights,
+    )[0]
+
+    evaluation_entities, _ = sample_for_fast_evaluation(
+        all_unique_entities, n_evaluation_entities
+    )
+    evaluation_triples = create_evaluation_triples(
+        true_triple_to_eval, evaluation_entities
+    )
+
+    evaluation_triples = filter_known_triples(
+        evaluation_triples, all_known_triples
+    )  # To calculate the filtered score
+
+    evaluation_triples_scores = evaluate_model(
+        model, evaluation_triples, batch_size
+    )
+    pessimistic_rank = (
+            np.sum(float(score) <= np.array(evaluation_triples_scores))
+            + adjust_for_1_indexing
+    )  # pessimistic rank
+    optimistic_rank = (
+            np.sum(float(score) < np.array(evaluation_triples_scores))
+            + adjust_for_1_indexing
+    )  # optimistic rank
+    # following pykeen: https://pykeen.readthedocs.io/en/stable/tutorial/understanding_evaluation.html
+    # score = 0.5; evaluation_triples_scores = [0.2, 0.5, 0.5, 0.8]
+    # [0.2, 0.5, 0.5, 0.8] -> [False, True, True, True] -> [0, 1, 1, 1] -> sum = 3
+    # optimistic rank -> 2, pessimistic rank -> 4
+    realistic_rank = int((pessimistic_rank + optimistic_rank) / 2)
+    return realistic_rank
 
 def rank_eval_pipeline(
     model,
@@ -81,7 +123,7 @@ def rank_eval_pipeline(
     batch_size: int = 10000,
 ):
     logging.info("Executing ranked based evaluation pipeline. Caution: This is slow.")
-    adjust_for_1_indexing = 1
+
     if validation:
         valid_dataset = kg.validation.mapped_triples
         known_dataset = np.concatenate(
@@ -104,47 +146,26 @@ def rank_eval_pipeline(
 
     true_triples_to_evaluate = np.unique(valid_dataset, axis=0)
 
-    true_triples_to_evaluate = sample_for_fast_evaluation(
-        true_triples_to_evaluate, n_triples
-    )
     ranks = []
-    for true_triple_to_eval in tqdm(
-        true_triples_to_evaluate, desc="Evaluating triples"
-    ):
-
-        score = model.forward(
-            np.expand_dims(true_triple_to_eval, axis=0),
-            model.weights,
-        )[0]
-
-        evaluation_entities = sample_for_fast_evaluation(
-            all_unique_entities, n_evaluation_entities
+    n_triples_n_times = 1
+    _mean_rank = 1
+    while n_triples is not None and _mean_rank == 1 and true_triples_to_evaluate.shape[0]>=n_triples:
+        sampled_true_triples_to_evaluate, true_triples_to_evaluate = sample_for_fast_evaluation(
+            true_triples_to_evaluate, n_triples
         )
-        evaluation_triples = create_evaluation_triples(
-            true_triple_to_eval, evaluation_entities
-        )
-
-        evaluation_triples = filter_known_triples(
-            evaluation_triples, all_known_triples
-        )  # To calculate the filtered score
-        print("eval triples", len(evaluation_triples))
-        evaluation_triples_scores = evaluate_model(
-            model, evaluation_triples, batch_size
-        )
-        pessimistic_rank = (
-            np.sum(float(score) <= np.array(evaluation_triples_scores))
-            + adjust_for_1_indexing
-        )  # pessimistic rank
-        optimistic_rank = (
-            np.sum(float(score) < np.array(evaluation_triples_scores))
-            + adjust_for_1_indexing
-        )  # optimistic rank
-        # following pykeen: https://pykeen.readthedocs.io/en/stable/tutorial/understanding_evaluation.html
-        # score = 0.5; evaluation_triples_scores = [0.2, 0.5, 0.5, 0.8]
-        # [0.2, 0.5, 0.5, 0.8] -> [False, True, True, True] -> [0, 1, 1, 1] -> sum = 3
-        # optimistic rank -> 2, pessimistic rank -> 4
-        realistic_rank = int((pessimistic_rank + optimistic_rank) / 2)
-        ranks.append(realistic_rank)
+        for true_triple_to_eval in tqdm(sampled_true_triples_to_evaluate, desc="Evaluating"):
+            realistic_rank = realistic_rank_triple(
+                model,
+                true_triple_to_eval,
+                all_unique_entities,
+                all_known_triples,
+                n_evaluation_entities,
+                batch_size,
+                ranks,
+            )
+            ranks.append(realistic_rank)
+        _mean_rank = calc_mean_rank(ranks)
+        n_triples_n_times += 1
 
     metrics = aggregate_metrics(ranks)
-    return metrics
+    return metrics, n_triples_n_times

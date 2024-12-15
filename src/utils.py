@@ -38,7 +38,7 @@ def generate_output_path(search_space, model_name, method, target_dim, _is_relat
         _type = "relation"
     else:
         _type = "entity"
-    file_name = f"{_type}_{model_name}_reduced_embeddings_{method}_{target_dim}d_cont_{'_'.join(search_space.nld_keys)}.json"
+    file_name = f"{search_space.data_set_name}_{_type}_{model_name}_reduced_embeddings_{method}_{target_dim}d_cont_{'_'.join(search_space.nld_keys)}.json"
     file_name = cleaned_file_name(file_name)
     path = os.path.join(
         str(_dir),

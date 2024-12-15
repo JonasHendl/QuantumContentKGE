@@ -36,12 +36,12 @@ def dry_run_trial(config) -> float:
     tail_max = trainer.model.aggregated_inputs[:, 1, :].max()
     logging.info(f"Head mu: {head_mu}, Tail mu: {tail_mu}")
     logging.info(f"Head sigma: {head_sigma}, Tail sigma: {tail_sigma}")
-    logging.info(f"Head max: {head_max}, Tail max: {tail_max}")
+    logging.info(f"Head max: {head_max}, Tail max: {tail_max}")"""
     logging.info("Dry run training complete!")
-    logging.info(f"Time taken for dry run: {time.time() - starting_time}")"""
+    logging.info(f"Time taken for dry run: {time.time() - starting_time}")
     starting_time = time.time()
 
-    metrics = rank_eval_pipeline(
+    metrics, _ = rank_eval_pipeline(
         trainer.model,
         trainer.kg,
         validation=True,
@@ -58,31 +58,38 @@ def run_trial(trial, config):
     trainer = QuantumTraining(config)
     best_intermediate_value = intermediate_value = 20000
     trial.set_user_attr("training_config", config.model_dump())
+    best_times_triples_sampled = times_triples_sampled = 0
     for epoch in range(trainer.config.epochs):
         train_loss = trainer.train_epoch(epoch)
         trial.set_user_attr(f"train_loss_{epoch}", train_loss)
         # if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
         if epoch % 2 == 0:
-            _metrics = rank_eval_pipeline(
+            _metrics, times_triples_sampled = rank_eval_pipeline(
                 trainer.model,
                 trainer.kg,
                 validation=True,
-                n_triples=300,
+                n_triples=50,
                 n_evaluation_entities=config.n_eval_entities,
             )
             trainer.report_rank_based_metrics(trial, _metrics)
             intermediate_value = _metrics["MR"]
         trial.report(intermediate_value, epoch)
-        if intermediate_value < best_intermediate_value:
+        if best_times_triples_sampled < times_triples_sampled or (intermediate_value < best_intermediate_value and best_times_triples_sampled == times_triples_sampled):
+            #case 1: we scored MR=1 for more triples than before
+            #case 2: we scored better MR than before for the same number of triples
             best_intermediate_value = intermediate_value
             trial.set_user_attr(
                 "best_intermediate_value", (best_intermediate_value, epoch)
             )
+            best_times_triples_sampled = times_triples_sampled
+            trial.set_user_attr("best_times_triples_sampled", best_times_triples_sampled)
             trial.set_user_attr("best_weights", trainer.model.serialized_weights)
+            logging.info(f"triples sampled: {times_triples_sampled}")
+
 
         if trial.should_prune():
-            return intermediate_value  # pretend trials did complete to optuna
-    return intermediate_value  # metrics["MR"]
+            return best_intermediate_value  # pretend trials did complete to optuna
+    return best_intermediate_value  # metrics["MR"]
 
 
 def generate_batches(data, batch_size):

@@ -130,13 +130,17 @@ def embed(texts: list[str], model_name: str, embedding_model: object) -> np.ndar
     model_type = MODEL_TYPE_LOOKUP.get(model_name, "sentence_transformer")
     if model_type == "sentence_transformer":
         logging.info(f"Embedding with {model_name} (SentenceTransformer)...")
-        return (
-            embedding_model.encode(
-                texts, convert_to_tensor=True, show_progress_bar=True, task="text-matching"
-            )
-            .to("cpu")
-            .numpy()
-        )
+        embeddings = embedding_model.encode(
+            texts,
+            convert_to_tensor=True,
+            show_progress_bar=True,
+            task="text-matching"
+        ).to("cpu")
+
+        if embeddings.dtype == torch.bfloat16:
+            embeddings = embeddings.float()
+
+        return embeddings.numpy()
     elif model_type == "huggingface":
         logging.info(f"Embedding with {model_name} (HuggingFace transformer model)...")
         tokenizer = embedding_model["tokenizer"]
