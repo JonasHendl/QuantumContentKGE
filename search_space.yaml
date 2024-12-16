@@ -7,15 +7,15 @@ aggregation_fn: "predicate_entity_attention_without_residual"
 #  "additive_quantum"
 # "scaled_additive_quantum"
 # predicate_entity_attention_without_residual
-# "stacking_quantum"
+# "predicate_entity_attention_without_residual"
 #    - "stacking_baseline"
 #    - "additive_baseline"
 #    - "nlm_join_baseline"
-  #    - "nlm_join_quantum" nm  kkkkkkhvzhzigizi7z
+  #    - "nlm_join_quantum"
 
 init_weights_equally:
-#  - True
   - False
+#  - True
 init_strategy:
 #  - "identity"
  - "default"

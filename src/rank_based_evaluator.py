@@ -147,7 +147,7 @@ def rank_eval_pipeline(
     true_triples_to_evaluate = np.unique(valid_dataset, axis=0)
 
     ranks = []
-    n_triples_n_times = 1
+    n_triples_n_times = 0
     _mean_rank = 1
     while n_triples is not None and _mean_rank == 1 and true_triples_to_evaluate.shape[0]>=n_triples:
         sampled_true_triples_to_evaluate, true_triples_to_evaluate = sample_for_fast_evaluation(

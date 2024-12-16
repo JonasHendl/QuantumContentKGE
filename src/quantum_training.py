@@ -68,7 +68,7 @@ def run_trial(trial, config):
                 trainer.model,
                 trainer.kg,
                 validation=True,
-                n_triples=50,
+                n_triples=25,
                 n_evaluation_entities=config.n_eval_entities,
             )
             trainer.report_rank_based_metrics(trial, _metrics)
@@ -84,7 +84,7 @@ def run_trial(trial, config):
             best_times_triples_sampled = times_triples_sampled
             trial.set_user_attr("best_times_triples_sampled", best_times_triples_sampled)
             trial.set_user_attr("best_weights", trainer.model.serialized_weights)
-            logging.info(f"triples sampled: {times_triples_sampled}")
+            logging.info(f"Number of times new triples sampled: {times_triples_sampled}")
 
 
         if trial.should_prune():
@@ -101,8 +101,7 @@ class QuantumTraining:
     def __init__(self, config: TrainingConfig):
         torch.cuda.empty_cache()
         logging.info(f"Starting training with config: {config}")
-        if config.aggregation_fn in ["stacking_quantum"]:
-            config.number_qubits = config.number_qubits * 2
+
         if config.model in ["neural_baseline"]:
             self.model = NeuralBaseline(config)
         else:
@@ -119,7 +118,6 @@ class QuantumTraining:
         self.kg = dataset
         self.train_data = dataset.training.mapped_triples
         self.valid_data = dataset.validation.mapped_triples
-        # self.test_data = dataset.testing.mapped_triples
 
         self.rng_key = jax.random.PRNGKey(0)
 

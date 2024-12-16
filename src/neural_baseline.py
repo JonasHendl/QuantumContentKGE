@@ -8,7 +8,7 @@ from sympy.physics.vector.printing import params
 from src.aggregation_functions import aggregation_fns, no_aggregation
 from src.dataclasses import create_aggregation_config
 from src.model_utils import _map_id_to_embedding, _sort_embeddings, ids_to_embeddings
-from src.utils import read_json
+from src.utils import read_json, determine_target_dim
 
 
 class BatchNormParams(NamedTuple):
@@ -102,22 +102,18 @@ def create_mlp(layer_sizes: Sequence[int], activation=jax.nn.relu):
         for idx, (layer_params, layer_rng_key) in enumerate(zip(params, rng_keys)):
             is_last = idx == len(params) - 1
 
-            # Linear transformation
             x = x @ layer_params.weights + layer_params.bias
 
             if not is_last:
-                # Apply batch norm and activation for hidden layers
                 x, updated_bn_params = batch_norm(
                     x, layer_params.batch_norm, is_training
                 )
                 x = activation(x)
 
-                # Apply dropout using jax.lax.cond
                 dropout_active = jnp.logical_and(is_training, dropout_rate > 0.0)
                 if layer_rng_key is not None:
                     x = apply_dropout(x, dropout_rate, layer_rng_key, dropout_active)
             else:
-                # Final layer: just apply tanh
                 x = jnp.tanh(x)
                 updated_bn_params = layer_params.batch_norm
 
@@ -134,7 +130,6 @@ def create_mlp(layer_sizes: Sequence[int], activation=jax.nn.relu):
     return init_params, forward
 
 
-# Define the neural_baseline_forward function
 def neural_baseline_forward(
     inputs,
     weights,
@@ -150,20 +145,16 @@ def neural_baseline_forward(
     """
     JIT-compatible forward pass for the NeuralBaseline model.
     """
-    # Process inputs
     inputs_embeddings = ids_to_embeddings(
         inputs, map_entity_id_to_embedding, map_relation_id_to_embedding
     )
 
-    # Use aggregation function
     subject_predicate, object_ = aggregation_fn(
         inputs_embeddings, config=aggregation_config
     )
 
-    # Prepare neural network input
     nn_inputs = jnp.concatenate([subject_predicate, object_], axis=1)
 
-    # Forward pass with training flag, dropout rate, and random keys
     outputs, _ = forward_fn(
         weights,
         nn_inputs,
@@ -175,7 +166,6 @@ def neural_baseline_forward(
     return outputs.squeeze(-1)
 
 
-# JIT-compile the neural_baseline_forward function, including 'dropout_rate' as static
 _compiled_neural_baseline_forward = jax.jit(
     neural_baseline_forward, static_argnums=(2, 3, 4, 5, 6, 7, 8)
 )
@@ -191,22 +181,23 @@ class NeuralBaseline:
         self.aggregation_fn = aggregation_fns.get(self._aggregation_fn, no_aggregation)
         self.aggregation_config = create_aggregation_config(config)
 
-        # Neural network setup
-        self.input_dim = config.number_qubits
+        single_input_vector = determine_target_dim(config, config.number_qubits)
+        if self._aggregation_fn == "stacking_quantum":
+            single_neural_input = single_input_vector * 2
+        else:
+            single_neural_input = single_input_vector
+        self.input_dim = single_neural_input * 2 # *2 because we concatenate the two inputs
         self.hidden_sizes = [64, 32, 16, 1]
         self.init_params, self.forward_fn = create_mlp(self.hidden_sizes)
 
-        # Initialize parameters and expose as weights
         key = jax.random.PRNGKey(0)
-        self._params = self.init_params(key, self.input_dim * 2)
+        self._params = self.init_params(key, self.input_dim)
 
-        # Set up embeddings
         self.sorted_ids, self.sorted_embeddings = _sort_embeddings(self.id_to_entity)
         self.sorted_relation_ids, self.sorted_relation_embeddings = _sort_embeddings(
             self.id_to_relation
         )
 
-        # Create mapping functions compatible with JIT
         self.map_entity_id_to_embedding = partial(
             _map_id_to_embedding,
             sorted_ids=self.sorted_ids,
@@ -218,7 +209,6 @@ class NeuralBaseline:
             sorted_embeddings=self.sorted_relation_embeddings,
         )
 
-        # Pre-compile the forward function, including 'dropout_rate' as static
         self._compiled_forward_fn = jax.jit(
             neural_baseline_forward, static_argnums=(2, 3, 4, 5, 6, 7)
         )
@@ -269,10 +259,8 @@ class NeuralBaseline:
         Forward pass with both dropout and training flags for compatibility.
         """
         if rng_keys is not None and (dropout > 0.0 and is_training):
-            # Generate dropout keys for all layers except the last one
             dropout_keys = jax.random.split(rng_keys, len(self.hidden_sizes))
         else:
-            # Create dummy keys when dropout is not used
             dropout_keys = [None] * len(self.hidden_sizes)
 
         return self._compiled_forward_fn(
