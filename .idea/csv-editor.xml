@@ -10,6 +10,13 @@
             </Attribute>
           </value>
         </entry>
+        <entry key="\evaluation_results\quantum_entity_predicate_attention_fb15k237_label_desc\evaluation_results.csv">
+          <value>
+            <Attribute>
+              <option name="separator" value="," />
+            </Attribute>
+          </value>
+        </entry>
         <entry key="\evaluation_results\quantum_predicate_entity_attention_fb15k237_label_desc\evaluation_results.csv">
           <value>
             <Attribute>

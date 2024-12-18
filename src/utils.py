@@ -86,26 +86,17 @@ def corrupt_triples(true_triples, config):
     return data
 
 
-def setup_logging(run_dir: str) -> str:
-    log_filename = os.path.join(run_dir, "training.log")
-    logging.basicConfig(
-        level=logging.INFO,
-        format="%(asctime)s - %(levelname)s - %(message)s",
-        handlers=[logging.FileHandler(log_filename), logging.StreamHandler()],
-    )
-    return log_filename
-
-
-def create_directories(search_space) -> tuple[str, str]:
+def create_directories(search_space) -> str:
     output_dir = os.path.join("outputs", search_space.experiment_name)
     search_space.out_put_folder = output_dir
     os.makedirs(output_dir, exist_ok=True)
+    logging.info(f"Output directory: {output_dir}")
 
-    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    run_dir = os.path.join(output_dir, f"run_{timestamp}")
-    os.makedirs(run_dir, exist_ok=True)
+    #timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    #run_dir = os.path.join(output_dir, f"run_{timestamp}")
+    #os.makedirs(run_dir, exist_ok=True)
 
-    return output_dir, run_dir
+    return output_dir
 
 
 def get_correct_eval_entities(search_space):
@@ -133,3 +124,21 @@ def setup_study(search_space, output_dir: str) -> optuna.Study:
     logging.info(f"Number of evaluation triples: {n_eval_entities}")
     study.set_user_attr("n_eval_entities", n_eval_entities)
     return study
+
+def get_discrete_neg_pos_values(value):
+    if value == 1:
+        return 1
+    if value == 2:
+        return 2
+    if value == 3:
+        return 5
+    if value == 4:
+        return 10
+    if value == 5:
+        return 20
+    if value == 6:
+        return 50
+    if value == 7:
+        return 100
+    else:
+        raise ValueError("Invalid value for neg_per_pos_sample. Must be between 1 and 7")

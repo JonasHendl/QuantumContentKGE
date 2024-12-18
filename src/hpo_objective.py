@@ -1,6 +1,7 @@
 from src.dataclasses import TrainingConfig
 from src.quantum_training import dry_run_trial, run_trial
-from src.utils import generate_output_path, determine_target_dim
+from src.utils import generate_output_path, determine_target_dim, get_discrete_neg_pos_values
+
 
 
 def generate_look_up_file_path(search_space, params) -> dict[str, str]:
@@ -68,11 +69,12 @@ def suggest_training_hyperparameters(trial, search_space) -> dict:
         "dropout": trial.suggest_float(
             "dropout", search_space.dropout_low, search_space.dropout_high
         ),
-        "neg_per_pos_sample": trial.suggest_int(
+        "neg_per_pos_sample": get_discrete_neg_pos_values(trial.suggest_int(
             "neg_per_pos_sample",
             search_space.neg_per_pos_sample_low,
             search_space.neg_per_pos_sample_high,
-        ),
+
+        )),
         "loss_fn": trial.suggest_categorical("loss_fn", search_space.loss_fn),
     }
 

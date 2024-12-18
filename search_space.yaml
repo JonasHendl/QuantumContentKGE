@@ -1,8 +1,8 @@
 # Model parameters
 experiment_name: "local_test"
 model: "quantum" # "quantum" neural_baseline
-circuit_type:  "strongly_entangling" # efficient  strongly_entangling
-layer_type: "strongly_entangling"# simplified_two_design strongly_entangling
+circuit_type:  "efficient" # efficient  strongly_entangling
+layer_type: "simplified_two_design"# simplified_two_design strongly_entangling
 aggregation_fn: "predicate_entity_attention_without_residual"
 #  "additive_quantum"
 # "scaled_additive_quantum"
@@ -26,12 +26,12 @@ percentage_subject_predicate_low: 0
 percentage_subject_predicate_high: 1
 
 strongly_entangling_layers_low: 1
-strongly_entangling_layers_high: 1 #20
+strongly_entangling_layers_high: 1
 
 dropout_low: 0.0
 dropout_high: 0.1
-number_qubits_low: 4
-number_qubits_high: 4 #8
+number_qubits_low: 3
+number_qubits_high: 6 #8
 
 #Trianing parameters
 epochs: 2
@@ -51,7 +51,7 @@ negative_samplers:
 #  - "basic"
 
 neg_per_pos_sample_low: 1
-neg_per_pos_sample_high: 1 #9
+neg_per_pos_sample_high: 7 #9
 
 
 # Embedding parameters
@@ -69,7 +69,6 @@ embedding_model_names:
  #- "id2vec
 nld_keys:
   - "label"
-  - "description"
 data_set_name: "wn18rr"
 out_put_folder: ""
 custom_look_up_folder: "custom_look_up"

@@ -9,7 +9,7 @@ import joblib
 from py3nvml.py3nvml import *
 
 from src.hpo_objective import dryrun_w_max_param_config, objective
-from src.utils import create_directories, load_search_space, setup_logging, setup_study
+from src.utils import create_directories, load_search_space, setup_study
 
 
 def main():
@@ -32,10 +32,7 @@ def main():
     try:
 
         search_space = load_search_space(args.search_space_path)
-        output_dir, run_dir = create_directories(search_space)
-
-        log_filename = setup_logging(run_dir)
-        sys.stdout = sys.stderr = open(log_filename, "w")
+        output_dir = create_directories(search_space)
 
         dryrun_w_max_param_config(search_space)
 
