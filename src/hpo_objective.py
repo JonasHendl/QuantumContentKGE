@@ -66,7 +66,7 @@ def suggest_training_hyperparameters(trial, search_space) -> dict:
             search_space.learning_rate_high,
             log=True,
         ),
-        "dropout": trial.suggest_float(
+        "dropout": 1/100 * trial.suggest_int(
             "dropout", search_space.dropout_low, search_space.dropout_high
         ),
         "neg_per_pos_sample": get_discrete_neg_pos_values(trial.suggest_int(
@@ -156,8 +156,8 @@ def suggest_max_params(search_space):
         "strongly_entangling_layers": search_space.strongly_entangling_layers_high,
         "batch_size": 2**search_space.batch_size_high,
         "learning_rate": search_space.learning_rate_high,
-        "dropout": search_space.dropout_low,  # We to have the most operations, so the least dropout
-        "neg_per_pos_sample": search_space.neg_per_pos_sample_low,  # This just increases how many batches we have to iterate over
+        "dropout": 1/100 *search_space.dropout_low,  # We to have the most operations, so the least dropout
+        "neg_per_pos_sample": get_discrete_neg_pos_values(search_space.neg_per_pos_sample_low),  # This just increases how many batches we have to iterate over
         "loss_fn": search_space.loss_fn[0],
         "embedding_model_name": search_space.embedding_model_names[0],
         "dimensionality_reduction_model": search_space.dimensionality_reduction_models[

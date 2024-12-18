@@ -112,7 +112,7 @@ def setup_study(search_space, output_dir: str) -> optuna.Study:
 
     study = optuna.create_study(
         sampler=TPESampler(n_startup_trials=100),
-        direction="minimize",
+        direction="maximize",
         pruner=TimeAwareRankPruner(),
         storage=f"sqlite:///{storage_name}",
         study_name=study_name,

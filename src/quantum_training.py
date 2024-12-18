@@ -53,6 +53,11 @@ def dry_run_trial(config) -> float:
     logging.info(f"Mean Rank:  {metrics['MR']}!")
     return metrics["MR"]
 
+def calc_progressive_eval_target_value(times_triples_sampled, intermediate_value):
+    # 1 + 1/2 = 1.5
+    # 1 + 1/3 = 1.33
+    # it can never be 1 +1/1 because if intermediate_value = 1, we sample more triples
+    return times_triples_sampled + 1/intermediate_value
 
 def run_trial(trial, config):
     trainer = QuantumTraining(config)
@@ -81,6 +86,7 @@ def run_trial(trial, config):
             trial.set_user_attr(
                 "best_intermediate_value", (best_intermediate_value, epoch)
             )
+            trial.set_user_attr("target_value", calc_progressive_eval_target_value(times_triples_sampled, intermediate_value))
             best_times_triples_sampled = times_triples_sampled
             trial.set_user_attr("best_times_triples_sampled", best_times_triples_sampled)
             trial.set_user_attr("best_weights", trainer.model.serialized_weights)
@@ -88,8 +94,8 @@ def run_trial(trial, config):
 
 
         if trial.should_prune():
-            return best_intermediate_value  # pretend trials did complete to optuna
-    return best_intermediate_value  # metrics["MR"]
+            return calc_progressive_eval_target_value(best_times_triples_sampled, best_intermediate_value)  # pretend trials did complete to optuna
+    return calc_progressive_eval_target_value(best_times_triples_sampled, best_intermediate_value)
 
 
 def generate_batches(data, batch_size):

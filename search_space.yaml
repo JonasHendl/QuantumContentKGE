@@ -28,8 +28,8 @@ percentage_subject_predicate_high: 1
 strongly_entangling_layers_low: 1
 strongly_entangling_layers_high: 1
 
-dropout_low: 0.0
-dropout_high: 0.1
+dropout_low: 0
+dropout_high: 10
 number_qubits_low: 3
 number_qubits_high: 6 #8
 

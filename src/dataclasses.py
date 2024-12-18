@@ -24,23 +24,24 @@ class TrainingConfig(BaseModel):
     model_config = ConfigDict(arbitrary_types_allowed=True)
     model: str
     circuit_type: str
+    number_qubits: int
+    strongly_entangling_layers: int
+    neg_per_pos_sample: int
+    learning_rate: float
     layer_type: str
     aggregation_fn: str
+    dropout: float
     init_weights_equally: bool
     init_strategy: str
     init_distribution: str
     percentage_subject_predicate: Optional[float] = None
     num_heads: Optional[int] = None
-    strongly_entangling_layers: int
 
-    dropout: float
-    number_qubits: int
+
     weights_path: Optional[str] = None
     epochs: int
     batch_size: int
-    learning_rate: float
     loss_fn: str
-    neg_per_pos_sample: int
     negative_sampler: str
     look_up_file: dict[str, str]
     data_set_name: str
