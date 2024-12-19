@@ -153,7 +153,7 @@ def rank_eval_pipeline(
         sampled_true_triples_to_evaluate, true_triples_to_evaluate = sample_for_fast_evaluation(
             true_triples_to_evaluate, n_triples
         )
-        for true_triple_to_eval in tqdm(sampled_true_triples_to_evaluate, desc="Evaluating"):
+        for true_triple_to_eval in sampled_true_triples_to_evaluate:
             realistic_rank = realistic_rank_triple(
                 model,
                 true_triple_to_eval,
@@ -166,6 +166,7 @@ def rank_eval_pipeline(
             ranks.append(realistic_rank)
         _mean_rank = calc_mean_rank(ranks)
         n_triples_n_times += 1
+        logging.info(f"Mean Rank: {_mean_rank} for {n_triples_n_times} sampled")
 
     metrics = aggregate_metrics(ranks)
     return metrics, n_triples_n_times

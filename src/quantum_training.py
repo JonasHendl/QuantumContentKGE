@@ -5,9 +5,7 @@ import jax
 import jax.numpy as jnp
 import numpy as np
 import optax
-import optuna
 import torch
-from pykeen.cli import metrics
 from pykeen.datasets import get_dataset
 
 from src.dataclasses import TrainingConfig, loss_fns
@@ -62,6 +60,7 @@ def calc_progressive_eval_target_value(times_triples_sampled, intermediate_value
 def run_trial(trial, config):
     trainer = QuantumTraining(config)
     best_intermediate_value = intermediate_value = 20000
+    target = 0
     trial.set_user_attr("training_config", config.model_dump())
     best_times_triples_sampled = times_triples_sampled = 0
     for epoch in range(trainer.config.epochs):
@@ -76,9 +75,11 @@ def run_trial(trial, config):
                 n_triples=25,
                 n_evaluation_entities=config.n_eval_entities,
             )
+            target = calc_progressive_eval_target_value(times_triples_sampled, intermediate_value)
             trainer.report_rank_based_metrics(trial, _metrics)
             intermediate_value = _metrics["MR"]
-        trial.report(intermediate_value, epoch)
+            logging.info(f"target: {target}")
+        trial.report(target, epoch)
         if best_times_triples_sampled < times_triples_sampled or (intermediate_value < best_intermediate_value and best_times_triples_sampled == times_triples_sampled):
             #case 1: we scored MR=1 for more triples than before
             #case 2: we scored better MR than before for the same number of triples

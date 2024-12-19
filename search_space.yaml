@@ -30,8 +30,8 @@ strongly_entangling_layers_high: 1
 
 dropout_low: 0
 dropout_high: 10
-number_qubits_low: 3
-number_qubits_high: 6 #8
+number_qubits_low: 4
+number_qubits_high: 4 #8
 
 #Trianing parameters
 epochs: 2
@@ -51,7 +51,7 @@ negative_samplers:
 #  - "basic"
 
 neg_per_pos_sample_low: 1
-neg_per_pos_sample_high: 7 #9
+neg_per_pos_sample_high: 1 #9
 
 
 # Embedding parameters

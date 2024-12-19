@@ -92,10 +92,6 @@ def create_directories(search_space) -> str:
     os.makedirs(output_dir, exist_ok=True)
     logging.info(f"Output directory: {output_dir}")
 
-    #timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    #run_dir = os.path.join(output_dir, f"run_{timestamp}")
-    #os.makedirs(run_dir, exist_ok=True)
-
     return output_dir
 
 
@@ -111,7 +107,7 @@ def setup_study(search_space, output_dir: str) -> optuna.Study:
     storage_name = os.path.join(output_dir, f"{study_name}.db")
 
     study = optuna.create_study(
-        sampler=TPESampler(n_startup_trials=100),
+        sampler=TPESampler(n_startup_trials=100, multivariate=True),
         direction="maximize",
         pruner=TimeAwareRankPruner(),
         storage=f"sqlite:///{storage_name}",

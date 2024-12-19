@@ -13,7 +13,7 @@ class TimeAwareRankPruner(BasePruner):
     def __init__(
         self,
         patience: int = 6,  # Number of epochs to wait for improvement
-        min_improvement: float = 0.5,  # Minimum improvement in Mean Rank
+        min_improvement: float = 4,  # Minimum improvement in samples perfect * samples_per_eval = 25
         min_epochs: int = 5,  # 5 Minimum epochs before allowing pruning
         window_size: int = 5,  # Window size for smoothing
         max_stagnation_hours: float = 2.0,  # Maximum hours without improvement
@@ -76,11 +76,9 @@ class TimeAwareRankPruner(BasePruner):
         if step is None or step < self.min_epochs:
             return False
         try:
-            # if we did not reach the top 5% of evaluation triples, we prune.
-            perc_eval_triples = study.user_attrs["n_eval_entities"] * 0.05
-            if trial.intermediate_values[step] > perc_eval_triples:
+            if trial.intermediate_values[step] > 20:
                 logging.info(
-                    f"Pruning trial {trial_id} due to failing to reach sub 10%  performance."
+                    f"Pruning trial {trial_id} due to failing to reach sub performance target."
                 )
                 return True
         # if the user attribute is not set, the other conditions apply
@@ -89,7 +87,7 @@ class TimeAwareRankPruner(BasePruner):
 
         # Initialize tracking for new trials
         if trial_id not in self.best_values:
-            self.best_values[trial_id] = float("inf")  # For Mean Rank, lower is better
+            self.best_values[trial_id] = 0.0
             self.stagnation_counters[trial_id] = 0
             self.last_improvement_time[trial_id] = current_time
 
@@ -97,16 +95,14 @@ class TimeAwareRankPruner(BasePruner):
         self._update_epoch_duration(trial_id)
 
         current_value = trial.intermediate_values[step]
-        smoothed_value = self._get_smoothed_value(trial_id, current_value)
-
-        # Calculate improvement (negative because lower rank is better)
-        improvement = self.best_values[trial_id] - smoothed_value
 
         # Calculate time-based metrics
         time_since_improvement = current_time - self.last_improvement_time[trial_id]
         avg_epoch_duration = self._get_avg_epoch_duration(trial_id)
 
-        if improvement > self.min_improvement:
+        smoothed_value = self._get_smoothed_value(trial_id, current_value)
+        improvement = self.best_values[trial_id] - smoothed_value
+        if improvement < self.min_improvement:
             # We found an improvement
             self.best_values[trial_id] = smoothed_value
             self.stagnation_counters[trial_id] = 0
