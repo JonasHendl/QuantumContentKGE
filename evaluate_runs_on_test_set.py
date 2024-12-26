@@ -18,7 +18,7 @@ from pykeen.datasets import get_dataset
 from src.dataclasses import TrainingConfig
 from src.neural_baseline import NeuralBaseline
 from src.quantum_simulation import QuantumSimulation
-from src.rank_based_evaluator import rank_eval_pipeline
+from src.rank_based_evaluator import rank_test_pipeline
 
 
 def setup_logging():
@@ -104,10 +104,9 @@ def evaluate_model(
     """Run evaluation pipeline and return metrics."""
 
     model.weights = weights
-    metrics = rank_eval_pipeline(
+    metrics = rank_test_pipeline(
         model,
         dataset,
-        validation=False,  # Use test set
         n_triples=n_triples,
         n_evaluation_entities=n_evaluation_entities,
         batch_size=batch_size,

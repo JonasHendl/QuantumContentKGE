@@ -17,7 +17,7 @@ class TimeAwareRankPruner(BasePruner):
         min_epochs: int = 5,  # 5 Minimum epochs before allowing pruning
         window_size: int = 5,  # Window size for smoothing
         max_stagnation_hours: float = 2.0,  # Maximum hours without improvement
-        epoch_time_minutes: float = 30.0,  # Expected time per epoch
+        epoch_time_minutes: float = 60.0,  # Expected time per epoch
     ):
         self.patience = patience
         self.min_improvement = min_improvement
@@ -76,7 +76,7 @@ class TimeAwareRankPruner(BasePruner):
         if step is None or step < self.min_epochs:
             return False
         try:
-            if trial.intermediate_values[step] > 20:
+            if trial.intermediate_values[step] < 20:
                 logging.info(
                     f"Pruning trial {trial_id} due to failing to reach sub performance target."
                 )
@@ -102,7 +102,7 @@ class TimeAwareRankPruner(BasePruner):
 
         smoothed_value = self._get_smoothed_value(trial_id, current_value)
         improvement = self.best_values[trial_id] - smoothed_value
-        if improvement < self.min_improvement:
+        if improvement >= self.min_improvement:
             # We found an improvement
             self.best_values[trial_id] = smoothed_value
             self.stagnation_counters[trial_id] = 0

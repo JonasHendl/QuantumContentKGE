@@ -117,7 +117,7 @@ def setup_study(search_space, output_dir: str) -> optuna.Study:
 
     study.set_user_attr("output_dir", output_dir)
     n_eval_entities = get_correct_eval_entities(search_space)
-    logging.info(f"Number of evaluation triples: {n_eval_entities}")
+    logging.info(f"Number of evaluation entities: {n_eval_entities}")
     study.set_user_attr("n_eval_entities", n_eval_entities)
     return study
 

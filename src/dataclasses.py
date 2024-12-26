@@ -1,4 +1,4 @@
-from typing import Any, Dict, NamedTuple, Optional, get_type_hints
+from typing import NamedTuple, Optional
 
 from pydantic import BaseModel, ConfigDict
 from pykeen.sampling import BasicNegativeSampler, BernoulliNegativeSampler
@@ -17,7 +17,6 @@ negative_samplers = {
 
 class AggregationConfig(NamedTuple):
     percentage_subject_predicate: Optional[float] = None
-    num_heads: Optional[int] = None
 
 
 class TrainingConfig(BaseModel):
@@ -50,10 +49,8 @@ class TrainingConfig(BaseModel):
 
 
 def create_aggregation_config(training_config: TrainingConfig) -> AggregationConfig:
-    # Extract only the fields needed for AggregationConfig
     return AggregationConfig(
         percentage_subject_predicate=training_config.percentage_subject_predicate,
-        num_heads=training_config.num_heads,
     )
 
 

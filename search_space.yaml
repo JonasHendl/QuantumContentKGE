@@ -3,11 +3,9 @@ experiment_name: "local_test"
 model: "quantum" # "quantum" neural_baseline
 circuit_type:  "efficient" # efficient  strongly_entangling
 layer_type: "simplified_two_design"# simplified_two_design strongly_entangling
-aggregation_fn: "predicate_entity_attention_without_residual"
+aggregation_fn: "entity_predicate_attention"
 #  "additive_quantum"
 # "scaled_additive_quantum"
-# predicate_entity_attention_without_residual
-# "predicate_entity_attention_without_residual"
 #    - "stacking_baseline"
 #    - "additive_baseline"
 #    - "nlm_join_baseline"
