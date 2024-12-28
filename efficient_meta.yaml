@@ -21,8 +21,9 @@ strongly_entangling_layers_high: 5 #20
 
 dropout_low: 0
 dropout_high: 10
-number_qubits_low: 8
-number_qubits_high: 8 #8
+number_qubits_low: 6
+number_qubits_high: 6 #8
+
 
 #Trianing parameters
 epochs: 30

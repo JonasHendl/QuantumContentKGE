@@ -78,7 +78,7 @@ def sample_for_fast_evaluation(array, n_triples=None) -> tuple:
 
     return array[sampled_indices], array[remaining_indices]
 
-def realistic_rank_triple(model, true_triple_to_eval, all_unique_entities, all_known_triples, n_evaluation_entities, batch_size, ranks):
+def realistic_rank_triple(model, true_triple_to_eval, all_unique_entities, all_known_triples, n_evaluation_entities, batch_size):
     adjust_for_1_indexing = 1
     score = model.forward(
         np.expand_dims(true_triple_to_eval, axis=0),
@@ -117,27 +117,16 @@ def realistic_rank_triple(model, true_triple_to_eval, all_unique_entities, all_k
 def rank_eval_pipeline(
     model,
     kg,
-    validation: bool = True,
     n_triples: int = 100,
     n_evaluation_entities: int = 100,
     batch_size: int = 10000,
 ):
     logging.info("Executing ranked based evaluation pipeline. Caution: This is slow.")
 
-    if validation:
-        valid_dataset = kg.validation.mapped_triples
-        known_dataset = np.concatenate(
-            [kg.training.mapped_triples, kg.validation.mapped_triples]
-        )
-    else:
-        valid_dataset = kg.testing.mapped_triples
-        known_dataset = np.concatenate(
-            [
-                kg.training.mapped_triples,
-                kg.validation.mapped_triples,
-                kg.testing.mapped_triples,
-            ]
-        )
+    valid_dataset = kg.validation.mapped_triples
+    known_dataset = np.concatenate(
+        [kg.training.mapped_triples, kg.validation.mapped_triples]
+    )
 
     all_unique_entities = np.unique(
         np.concatenate([known_dataset[:, 0], known_dataset[:, 2]])
@@ -145,7 +134,7 @@ def rank_eval_pipeline(
     all_known_triples = set([tuple(triple) for triple in known_dataset])
 
     true_triples_to_evaluate = np.unique(valid_dataset, axis=0)
-
+    stop_study = False
     ranks = []
     n_triples_n_times = 0
     _mean_rank = 1
@@ -161,12 +150,60 @@ def rank_eval_pipeline(
                 all_known_triples,
                 n_evaluation_entities,
                 batch_size,
-                ranks,
             )
             ranks.append(realistic_rank)
         _mean_rank = calc_mean_rank(ranks)
         n_triples_n_times += 1
         logging.info(f"Mean Rank: {_mean_rank} for {n_triples_n_times} sampled")
+        true_triples_to_evaluate = true_triples_to_evaluate[0]
+        stop_study = true_triples_to_evaluate.shape[0]<=n_triples
+
 
     metrics = aggregate_metrics(ranks)
-    return metrics, n_triples_n_times
+    return metrics, n_triples_n_times, stop_study
+
+def rank_test_pipeline(
+    model,
+    kg,
+    n_triples: int = 100,
+    n_evaluation_entities: int|None = None,
+    batch_size: int = 10000,
+):
+    logging.info("Executing ranked based evaluation pipeline. Caution: This is slow.")
+
+
+    valid_dataset = kg.testing.mapped_triples
+    known_dataset = np.concatenate(
+        [
+            kg.training.mapped_triples,
+            kg.validation.mapped_triples,
+            kg.testing.mapped_triples,
+        ]
+    )
+
+    all_unique_entities = np.unique(
+        np.concatenate([known_dataset[:, 0], known_dataset[:, 2]])
+    )
+    all_known_triples = set([tuple(triple) for triple in known_dataset])
+
+    true_triples_to_evaluate = np.unique(valid_dataset, axis=0)
+
+    true_triples_to_evaluate = sample_for_fast_evaluation(
+        true_triples_to_evaluate, n_triples
+    )
+    ranks = []
+    for true_triple_to_eval in tqdm(
+        true_triples_to_evaluate, desc="Evaluating triples"
+    ):
+            realistic_rank = realistic_rank_triple(
+                model,
+                true_triple_to_eval,
+                all_unique_entities,
+                all_known_triples,
+                n_evaluation_entities,
+                batch_size,
+            )
+            ranks.append(realistic_rank)
+
+    metrics = aggregate_metrics(ranks)
+    return metrics

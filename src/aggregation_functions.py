@@ -1,7 +1,9 @@
+import logging
 from functools import partial
 
 import jax
 import jax.numpy as jnp
+import numpy as np
 
 from src.dataclasses import AggregationConfig
 
@@ -34,8 +36,8 @@ def scaled_additive_aggregation(inputs, config: AggregationConfig):
     return subject_predicate, object_
 
 
-@jax.jit
-def predicate_entity_attention_aggregation(inputs, config: AggregationConfig):
+
+def predicate_entity_attention_aggregation(inputs, config: {}):
     """Enhanced aggregation strategy with bidirectional attention mechanism
 
     Args:
@@ -47,23 +49,20 @@ def predicate_entity_attention_aggregation(inputs, config: AggregationConfig):
     """
     subject, predicate, object_ = inputs[:, 0, :], inputs[:, 1, :], inputs[:, 2, :]
 
-    # Compute attention scores for subject-predicate and object-predicate
-    # Scale by sqrt of embedding dimension for stable gradients
     scale_factor = jnp.sqrt(predicate.shape[-1])
     subject_pred_attention = jax.nn.softmax(
         jnp.dot(subject, predicate.T) / scale_factor
     )
     object_pred_attention = jax.nn.softmax(jnp.dot(object_, predicate.T) / scale_factor)
 
-    # Aggregate with attention and add residual connections
     subject_predicate = subject_pred_attention @ subject
     object_predicate = object_pred_attention @ object_
 
     return subject_predicate, object_predicate
 
 
-@jax.jit
-def entity_predicate_attention_aggregation(inputs, config: AggregationConfig):
+
+def entity_predicate_attention_aggregation(inputs, config: {}):
     """Enhanced aggregation strategy with bidirectional attention mechanism
 
     Args:
@@ -75,19 +74,58 @@ def entity_predicate_attention_aggregation(inputs, config: AggregationConfig):
     """
     subject, predicate, object_ = inputs[:, 0, :], inputs[:, 1, :], inputs[:, 2, :]
 
-    # Compute attention scores for subject-predicate and object-predicate
-    # Scale by sqrt of embedding dimension for stable gradients
     scale_factor = jnp.sqrt(predicate.shape[-1])
     subject_pred_attention = jax.nn.softmax(
         jnp.dot(subject, predicate.T) / scale_factor
     )
-    object_pred_attention = jax.nn.softmax(jnp.dot(object_, predicate.T) / scale_factor)
-
-    # Aggregate with attention and add residual connections
+    print("subject: ", subject)
+    print("predicate: ", predicate)
+    print("dot product: ", jnp.dot(subject, predicate.T) / scale_factor)
+    object_pred_dot = jnp.dot(object_, predicate.T)
+    object_pred_attention = jax.nn.softmax(object_pred_dot / scale_factor)
+    print("attentions: ", subject_pred_attention, object_pred_attention)
     subject_predicate = subject_pred_attention @ predicate
     object_predicate = object_pred_attention @ predicate
+    object_predicate_2 = np.dot(object_pred_attention, predicate)
 
     return subject_predicate, object_predicate
+
+@jax.jit
+def true_entity_predicate_attention_aggregation(inputs, config: {} = None):
+    """Enhanced aggregation strategy with bidirectional attention mechanism
+
+    Args:
+        inputs: Shape (batch_size, 3, embedding_dim) where the three elements are
+               subject, predicate, and object embeddings respectively
+
+    Returns:
+        Tuple of (subject_predicate, object_predicate) aggregated representations
+    """
+    subject, predicate, object_ = inputs[:, 0, :], inputs[:, 1, :], inputs[:, 2, :]
+
+    subject_pred_attention = jax.nn.softmax(jnp.multiply(subject, predicate))
+    object_pred_attention = jax.nn.softmax(jnp.multiply(object_, predicate))
+
+    subject_predicate = jnp.multiply(subject_pred_attention, predicate)
+    object_predicate = jnp.multiply(object_pred_attention, predicate)
+
+    return subject_predicate, object_predicate
+
+@jax.jit
+def distmult_aggregation(inputs, config: {} = None):
+    """Enhanced aggregation strategy with bidirectional attention mechanism
+
+    Args:
+        inputs: Shape (batch_size, 3, embedding_dim) where the three elements are
+               subject, predicate, and object embeddings respectively
+
+    Returns:
+        Tuple of (subject_predicate, object_predicate) aggregated representations
+    """
+    subject, predicate, object_ = inputs[:, 0, :], inputs[:, 1, :], inputs[:, 2, :]
+    subject_predicate = jnp.multiply(subject, predicate)
+
+    return subject_predicate, object_
 
 
 aggregation_fns = {
@@ -97,4 +135,6 @@ aggregation_fns = {
     "scaled_additive_quantum": scaled_additive_aggregation,
     "predicate_entity_attention": predicate_entity_attention_aggregation,
     "entity_predicate_attention": entity_predicate_attention_aggregation,
+    "distmult": distmult_aggregation,
+    "true_entity_predicate_attention": true_entity_predicate_attention_aggregation,
 }
