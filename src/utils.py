@@ -2,7 +2,7 @@ import json
 import logging
 import os
 from datetime import datetime
-
+from typing import Any
 import numpy as np
 import optuna
 import yaml
@@ -102,15 +102,15 @@ def get_correct_eval_entities(search_space):
     return search_space.n_eval_entities
 
 
-def setup_study(search_space, output_dir: str) -> optuna.Study:
+def setup_study(search_space, output_dir: str) -> tuple[optuna.Study, Any]:
     study_name = f"{search_space.experiment_name}"
     storage_name = os.path.join(output_dir, f"{study_name}.db")
-
+    db_path = f"sqlite:///{storage_name}"
     study = optuna.create_study(
         sampler=TPESampler(n_startup_trials=100, multivariate=True),
         direction="maximize",
         pruner=TimeAwareRankPruner(),
-        storage=f"sqlite:///{storage_name}",
+        storage=db_path,
         study_name=study_name,
         load_if_exists=True,
     )
@@ -119,7 +119,8 @@ def setup_study(search_space, output_dir: str) -> optuna.Study:
     n_eval_entities = get_correct_eval_entities(search_space)
     logging.info(f"Number of evaluation entities: {n_eval_entities}")
     study.set_user_attr("n_eval_entities", n_eval_entities)
-    return study
+    study_summary =  optuna.get_all_study_summaries(db_path)
+    return study, study_summary
 
 def get_discrete_neg_pos_values(value):
     if value == 1:

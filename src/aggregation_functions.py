@@ -78,12 +78,8 @@ def entity_predicate_attention_aggregation(inputs, config: {}):
     subject_pred_attention = jax.nn.softmax(
         jnp.dot(subject, predicate.T) / scale_factor
     )
-    print("subject: ", subject)
-    print("predicate: ", predicate)
-    print("dot product: ", jnp.dot(subject, predicate.T) / scale_factor)
     object_pred_dot = jnp.dot(object_, predicate.T)
     object_pred_attention = jax.nn.softmax(object_pred_dot / scale_factor)
-    print("attentions: ", subject_pred_attention, object_pred_attention)
     subject_predicate = subject_pred_attention @ predicate
     object_predicate = object_pred_attention @ predicate
     object_predicate_2 = np.dot(object_pred_attention, predicate)

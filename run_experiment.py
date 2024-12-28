@@ -34,10 +34,13 @@ def main():
         search_space = load_search_space(args.search_space_path)
         output_dir = create_directories(search_space)
 
-        dryrun_w_max_param_config(search_space)
+        # dryrun_w_max_param_config(search_space)
 
-        study = setup_study(search_space, output_dir)
-
+        study, study_summary = setup_study(search_space, output_dir)
+        print(study_summary[0].user_attrs)
+        if study_summary[0].user_attrs.get("perfect_on_eval"):
+            logging.info("Study was stopped because of perfect performance on eval in previous run!")
+            return
         study.optimize(
             partial(objective, search_space=search_space),
             n_trials=search_space.n_trials,
