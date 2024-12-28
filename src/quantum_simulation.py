@@ -96,7 +96,7 @@ class QuantumSimulation:
         # logging.info(subject_predicate)
         aggregated_inputs = jnp.stack((subject_predicate, object_), axis=1)
         # aggregated_inputs shape batch_size, 2, number_qubits
-        logging.info(aggregated_inputs)
+        # logging.info(aggregated_inputs)
         '''if self.aggregated_inputs is None:
             self.aggregated_inputs = aggregated_inputs
         else:
