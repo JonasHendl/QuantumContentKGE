@@ -24,6 +24,7 @@ dropout_high: 10
 number_qubits_low: 6
 number_qubits_high: 6 #8
 
+
 #Trianing parameters
 epochs: 30
 
