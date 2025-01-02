@@ -85,9 +85,7 @@ def get_best_trial_artifacts(
     raw_weights = best_trial.user_attrs["best_weights"]
     print(f"Model type: {config.model}")
 
-    weights = raw_weights  # Keep original structure initially
-
-    return config, weights
+    return config, raw_weights
 
 
 def initialize_model(config: TrainingConfig, weights) -> Optional[object]:
@@ -104,6 +102,7 @@ def evaluate_model(
     """Run evaluation pipeline and return metrics."""
 
     model.weights = weights
+    logging.info("Evaluating model on test set")
     metrics = rank_test_pipeline(
         model,
         dataset,
@@ -153,11 +152,12 @@ def evaluate_study_directory(
         # Load dataset
         try:
             dataset = get_dataset(dataset=config.data_set_name)
+            logging.info(f"Determined dataset: {config.data_set_name}")
         except Exception as e:
             logging.error(f"Failed to load dataset {config.data_set_name}: {str(e)}")
             continue
 
-        # Run evaluation
+
         metrics = evaluate_model(
             model, model.weights, dataset, n_triples, n_evaluation_entities, batch_size
         )
@@ -208,7 +208,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--directory",
         type=str,
-        default="./evaluation_dbs",
+        default="from_hpc/strongly_entangling_6q_quantum_stacking_quantum_wn18rr_label_only", #./evaluation_dbs",
         help="Directory containing Optuna study databases (default: current directory)",
     )
     parser.add_argument(

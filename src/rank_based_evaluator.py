@@ -188,7 +188,7 @@ def rank_test_pipeline(
 
     true_triples_to_evaluate = np.unique(valid_dataset, axis=0)
 
-    true_triples_to_evaluate = sample_for_fast_evaluation(
+    true_triples_to_evaluate, _ = sample_for_fast_evaluation(
         true_triples_to_evaluate, n_triples
     )
     ranks = []
