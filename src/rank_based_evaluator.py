@@ -164,9 +164,9 @@ def rank_eval_pipeline(
         _mean_rank = calc_mean_rank(ranks)
         n_triples_n_times += 1
         logging.info(f"Mean Rank: {_mean_rank} for {n_triples_n_times} sampled")
-        true_triples_to_evaluate = true_triples_to_evaluate[0]
         stop_study = true_triples_to_evaluate.shape[0]<=n_triples
-
+        logging.info("shape_of_true_triples_to_evaluate", true_triples_to_evaluate.shape)
+        logging.info(f"Stop study: {stop_study}, Remaining triples: {true_triples_to_evaluate.shape[0]}, N triples: {n_triples}")
 
     metrics = aggregate_metrics(ranks)
     return metrics, n_triples_n_times, stop_study
