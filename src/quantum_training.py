@@ -93,6 +93,7 @@ def run_trial(trial, config):
             trial.set_user_attr("best_weights", trainer.model.serialized_weights)
             logging.info(f"Number of times new triples sampled: {times_triples_sampled}")
             if stop_study:
+                logging.info("Stopping study, because perfect score achieved!")
                 trial.study.set_user_attr('perfect_on_eval', True)
                 trial.study.stop()
 

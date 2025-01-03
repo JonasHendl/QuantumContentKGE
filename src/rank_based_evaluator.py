@@ -78,6 +78,24 @@ def sample_for_fast_evaluation(array, n_triples=None) -> tuple:
 
     return array[sampled_indices], array[remaining_indices]
 
+def pessimistic_rank(score: float, evaluation_triples_scores: list[float], adjust_for_1_indexing = 1):
+    return (
+            np.sum(float(score) <= np.array(evaluation_triples_scores))
+            + adjust_for_1_indexing
+    )  # pessimistic rank
+def optimistic_rank(score: float, evaluation_triples_scores: list[float], adjust_for_1_indexing = 1):
+    return (
+            np.sum(float(score) < np.array(evaluation_triples_scores))
+            + adjust_for_1_indexing)
+
+def realistic_rank(optimistic_rank, pessimistic_rank):
+    # optimistic rank
+    # following pykeen: https://pykeen.readthedocs.io/en/stable/tutorial/understanding_evaluation.html
+    # score = 0.5; evaluation_triples_scores = [0.2, 0.5, 0.5, 0.8]
+    # [0.2, 0.5, 0.5, 0.8] -> [False, True, True, True] -> [0, 1, 1, 1] -> sum = 3
+    # optimistic rank -> 2, pessimistic rank -> 4
+    return (optimistic_rank + pessimistic_rank) / 2
+
 def realistic_rank_triple(model, true_triple_to_eval, all_unique_entities, all_known_triples, n_evaluation_entities, batch_size):
     adjust_for_1_indexing = 1
     score = model.forward(
@@ -99,20 +117,11 @@ def realistic_rank_triple(model, true_triple_to_eval, all_unique_entities, all_k
     evaluation_triples_scores = evaluate_model(
         model, evaluation_triples, batch_size
     )
-    pessimistic_rank = (
-            np.sum(float(score) <= np.array(evaluation_triples_scores))
-            + adjust_for_1_indexing
-    )  # pessimistic rank
-    optimistic_rank = (
-            np.sum(float(score) < np.array(evaluation_triples_scores))
-            + adjust_for_1_indexing
-    )  # optimistic rank
-    # following pykeen: https://pykeen.readthedocs.io/en/stable/tutorial/understanding_evaluation.html
-    # score = 0.5; evaluation_triples_scores = [0.2, 0.5, 0.5, 0.8]
-    # [0.2, 0.5, 0.5, 0.8] -> [False, True, True, True] -> [0, 1, 1, 1] -> sum = 3
-    # optimistic rank -> 2, pessimistic rank -> 4
-    realistic_rank = int((pessimistic_rank + optimistic_rank) / 2)
-    return realistic_rank
+
+    optimistic_rank_ = optimistic_rank(score, evaluation_triples_scores, adjust_for_1_indexing)
+    pessimistic_rank_ = pessimistic_rank(score, evaluation_triples_scores, adjust_for_1_indexing)
+    realistic_rank_ = realistic_rank(optimistic_rank_, pessimistic_rank_)
+    return realistic_rank_
 
 def rank_eval_pipeline(
     model,
