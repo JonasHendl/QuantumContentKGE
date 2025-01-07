@@ -12,7 +12,7 @@ from src.dataclasses import TrainingConfig, loss_fns
 from src.neural_baseline import NeuralBaseline
 from src.quantum_simulation import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
-from src.utils import corrupt_triples
+from src.utils import corrupt_triples, check_for_leakage
 
 logging.basicConfig(
     level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s"
@@ -108,6 +108,7 @@ def generate_batches(data, batch_size):
         yield jnp.array(data[i : i + batch_size])
 
 
+
 class QuantumTraining:
     def __init__(self, config: TrainingConfig):
         torch.cuda.empty_cache()
@@ -157,6 +158,8 @@ class QuantumTraining:
         epoch_loss = []
         data = corrupt_triples(self.train_data, self.config)
         batches = generate_batches(data, self.config.batch_size)
+        # _ = check_for_leakage(self.kg.testing.mapped_triples, data)
+
         for batch in batches:
             batch = jax.device_put(batch)
             inputs, labels = batch[:, :-1], batch[:, -1]

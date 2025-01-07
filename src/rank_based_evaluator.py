@@ -165,7 +165,7 @@ def rank_eval_pipeline(
         n_triples_n_times += 1
         logging.info(f"Mean Rank: {_mean_rank} for {n_triples_n_times} sampled")
         stop_study = true_triples_to_evaluate.shape[0]<=n_triples
-        logging.info("shape_of_true_triples_to_evaluate", true_triples_to_evaluate.shape)
+        logging.info(f"shape_of_true_triples_to_evaluate {true_triples_to_evaluate.shape}")
         logging.info(f"Stop study: {stop_study}, Remaining triples: {true_triples_to_evaluate.shape[0]}, N triples: {n_triples}")
 
     metrics = aggregate_metrics(ranks)
@@ -181,7 +181,7 @@ def rank_test_pipeline(
     logging.info("Executing ranked based evaluation pipeline. Caution: This is slow.")
 
 
-    valid_dataset = kg.testing.mapped_triples
+    test_dataset = kg.testing.mapped_triples
     known_dataset = np.concatenate(
         [
             kg.training.mapped_triples,
@@ -195,7 +195,7 @@ def rank_test_pipeline(
     )
     all_known_triples = set([tuple(triple) for triple in known_dataset])
 
-    true_triples_to_evaluate = np.unique(valid_dataset, axis=0)
+    true_triples_to_evaluate = np.unique(test_dataset, axis=0)
 
     true_triples_to_evaluate, _ = sample_for_fast_evaluation(
         true_triples_to_evaluate, n_triples

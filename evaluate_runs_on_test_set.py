@@ -7,7 +7,6 @@
 import glob
 import logging
 import os
-from pathlib import Path
 from typing import Optional, Tuple
 
 import numpy as np
@@ -134,22 +133,18 @@ def evaluate_study_directory(
         study_name = Path(db_path).stem
         logging.info(f"Evaluating study: {study_name}")
 
-        # Load study
         study = load_study(db_path)
         if study is None:
             continue
 
-        # Get artifacts
         config, weights = get_best_trial_artifacts(study)
         if config is None or weights is None:
             continue
 
-        # Initialize model
         model = initialize_model(config, weights)
         if model is None:
             continue
 
-        # Load dataset
         try:
             dataset = get_dataset(dataset=config.data_set_name)
             logging.info(f"Determined dataset: {config.data_set_name}")
@@ -185,7 +180,7 @@ def evaluate_study_directory(
     # Save results to CSV
     if results:
         output_file = os.path.join(
-            output_file, study_name, "evaluation_results.csv"
+            output_file, study_name, "pre-run_evaluation_results.csv"
         )  # we set name to last study incase it was only one
         os.makedirs(os.path.dirname(output_file), exist_ok=True)
         try:
@@ -215,7 +210,7 @@ if __name__ == "__main__":
         "--output",
         type=str,
         default="test_results",
-        help="Output CSV file path (default: evaluation_results.csv)",
+        help="Output CSV file path (default: pre-run_evaluation_results.csv)",
     )
     parser.add_argument(
         "--n-triples",

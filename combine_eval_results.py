@@ -1,8 +1,6 @@
 import os
 import argparse
 import csv
-import pandas as pd
-from pathlib import Path
 import logging
 
 
@@ -42,34 +40,39 @@ def process_csv_file(file_path):
         return None
 
 
+import pandas as pd
+
+
 def transform_results(df):
     """Transform the combined results into the desired format."""
-    # Split into label_only and label_desc
+    # Simplify study_name by removing the first three segments
+    df['study_name'] = df['study_name'].map(lambda x: '_'.join(x.split('_')[3:]))
+
+    # Determine label_type based on the suffix of study_name
     df["label_type"] = df["study_name"].apply(
         lambda x: "label_only" if x.endswith("label_only") else "label_desc"
     )
 
-    # Extract base model name
+    # Extract base_model by removing the last three segments
     df["base_model"] = df["study_name"].apply(lambda x: "_".join(x.split("_")[:-3]))
 
     # Create pairs of quantum and neural baseline models
     model_pairs = []
-    quantum_models = df[df["base_model"].str.startswith("quantum_")][
-        "base_model"
-    ].unique()
+    quantum_models = df[df["base_model"].str.startswith("quantum_")]["base_model"].unique()
 
     for q_model in quantum_models:
         neural_model = "neural_baseline_" + q_model[8:]
         model_pairs.append((q_model, neural_model))
 
-    # Sort by label_type first
-    df = df.sort_values(["label_type", "base_model", "data_set"])
+    # Sort the dataframe by label_type and base_model
+    df = df.sort_values(["label_type", "base_model"])
 
-    # Create separate dataframes for each metric and reshape them
+    # Define the metrics to be processed
     metrics = ["MR", "MRR", "Hits@1", "Hits@3", "Hits@10"]
     results = {}
 
     for metric in metrics:
+        # Pivot the dataframe for the current metric
         pivot_df = pd.pivot_table(
             df,
             values=metric,
@@ -78,13 +81,17 @@ def transform_results(df):
             aggfunc="first",
         ).reset_index()
 
+        # Rename columns to have dataset first, then metric
         pivot_df = pivot_df.rename(
-            columns={"fb15k237": f"{metric}_fb15k237", "wn18rr": f"{metric}_wn18rr"}
+            columns={
+                "fb15k237": f"fb15k237_{metric}",
+                "wn18rr": f"wn18rr_{metric}"
+            }
         )
 
         results[metric] = pivot_df
 
-    # Merge all metrics
+    # Merge all pivoted metrics into a single dataframe
     final_df = results["MR"]
     for metric in metrics[1:]:
         final_df = pd.merge(
@@ -94,17 +101,42 @@ def transform_results(df):
             right_index=True,
         )
 
-    # Sort rows to alternate between quantum and neural baseline models
+    # Define the desired order of rows based on model pairs and label types
     ordered_rows = []
     for label_type in ["label_only", "label_desc"]:
         for q_model, n_model in model_pairs:
             ordered_rows.extend([(q_model, label_type), (n_model, label_type)])
 
-    # Reindex the dataframe
+    # Create a sort key for ordering
     final_df["sort_key"] = list(zip(final_df["base_model"], final_df["label_type"]))
+
+    # Filter and order the dataframe based on the defined order
     final_df = final_df[final_df["sort_key"].isin(ordered_rows)]
     final_df = final_df.set_index("sort_key").loc[ordered_rows].reset_index(drop=True)
 
+    # Optionally, reorder the columns to group metrics by dataset
+    dataset_metrics = ["fb15k237", "wn18rr"]
+    ordered_columns = ["base_model", "label_type"]
+    for dataset in dataset_metrics:
+        for metric in metrics:
+            col_name = f"{dataset}_{metric}"
+            if col_name in final_df.columns:
+                ordered_columns.append(col_name)
+    final_df = final_df[ordered_columns]
+    hits_columns = [col for col in final_df.columns if 'Hits@' in col]
+    mrr_columns = [col for col in final_df.columns if 'MRR' in col]
+    mr_columns = [col for col in final_df.columns if 'MR' in col and 'MRR' not in col]
+
+    for col in hits_columns:
+        final_df[col] =  (final_df[col].astype(float) * 100).apply(lambda x: f"{x:.2f}")
+
+    for col in mrr_columns:
+        final_df[col] = (final_df[col].astype(float)).apply(lambda x: f"{x:.4f}")
+
+    for col in mr_columns:
+        final_df[col] = final_df[col].astype(float).apply(lambda x: f"{x:.2f}")
+
+    print(final_df)
     return final_df
 
 
@@ -115,17 +147,13 @@ def write_combined_csv(output_path, data):
         return False
 
     try:
-        # Use the header from the first file
         header = data[0][0]
 
-        # Create DataFrame from combined data
         rows = [content for _, content in data]
         df = pd.DataFrame(rows, columns=header)
 
-        # Transform the data
         transformed_df = transform_results(df)
 
-        # Write the transformed data
         transformed_df.to_csv(output_path, index=False)
         return True
 
@@ -146,7 +174,7 @@ def main():
     )
     parser.add_argument(
         "--output",
-        default="combined_evaluation_results.csv",
+        default="main_run_combined_evaluation_results.csv",
         type=str,
         help="Output CSV file path",
     )
@@ -168,7 +196,6 @@ def main():
 
     logging.info(f"Found {len(csv_files)} CSV files")
 
-    # Process each CSV file
     processed_data = []
     for file_path in csv_files:
         result = process_csv_file(file_path)

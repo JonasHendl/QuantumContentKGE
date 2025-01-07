@@ -1,7 +1,6 @@
 import json
 import logging
 import os
-from datetime import datetime
 from typing import Any
 import numpy as np
 import optuna
@@ -137,5 +136,19 @@ def get_discrete_neg_pos_values(value):
         return 50
     if value == 7:
         return 100
+    if value ==100:
+        return 1000
     else:
         raise ValueError("Invalid value for neg_per_pos_sample. Must be between 1 and 7")
+
+def check_for_leakage(test_data, train_data):
+    train_features = train_data[:, :-1]
+    train_labels = train_data[:, -1]
+    train_dict = {tuple(row): label for row, label in zip(train_features, train_labels)}
+    matching_labels = []
+    for row in test_data:
+        row_tuple = tuple(row)
+        if row_tuple in train_dict:
+            matching_labels.append(train_dict[row_tuple])
+    logging.info(f"Overlap should be only minus 1: {matching_labels}")
+    return matching_labels
