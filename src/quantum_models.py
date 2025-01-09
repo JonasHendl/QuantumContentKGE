@@ -35,13 +35,13 @@ def strongly_entangling_block(features, weights, max_wire):
     features = (features - jnp.mean(features)) / jnp.std(features)
     AmplitudeEmbedding(features, wires=range(1, max_wire + 1))
     qml.StronglyEntanglingLayers(weights, wires=range(1, max_wire + 1))
-    logging.info("srongly_state", qml.state())
+
 
 def efficient_block(features, weights, max_wire):
     features = normalize_n_sigma_to_2pi(6, features)
     AngleEmbedding(features, wires=range(1, max_wire + 1))
     qml.SimplifiedTwoDesign(weights[0], weights[1], wires=range(1, max_wire + 1))
-    logging.info("angle_state", qml.state())
+
 
 # todo don't do this here. where????
 def normalize_n_sigma_to_2pi(sigmas, x):
