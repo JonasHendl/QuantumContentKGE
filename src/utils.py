@@ -44,6 +44,17 @@ def generate_output_path(search_space, model_name, method, target_dim, _is_relat
     )
     return path
 
+def determine_best_trial(study):
+    valid_trials = {}
+    for trial in study.trials:
+        best_trial_sampled = trial.user_attrs.get('best_times_triples_sampled')
+        if best_trial_sampled is not None and best_trial_sampled < 3:
+            best_value = trial.user_attrs['best_intermediate_value'][0]
+            valid_trials[best_value] = trial
+    best_value = min(valid_trials.keys())
+
+    return valid_trials[best_value], best_value
+
 
 def load_search_space(config_file):
     with open(config_file, "r") as f:

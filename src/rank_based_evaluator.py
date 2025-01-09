@@ -98,10 +98,12 @@ def realistic_rank(optimistic_rank, pessimistic_rank):
 
 def realistic_rank_triple(model, true_triple_to_eval, all_unique_entities, all_known_triples, n_evaluation_entities, batch_size):
     adjust_for_1_indexing = 1
+    '''logging.info(f"scoring true input: {np.expand_dims(true_triple_to_eval, axis=0)}")
     score = model.forward(
         np.expand_dims(true_triple_to_eval, axis=0),
         model.weights,
     )[0]
+    logging.info(f"score: {score}")'''
 
     evaluation_entities, _ = sample_for_fast_evaluation(
         all_unique_entities, n_evaluation_entities
@@ -114,9 +116,15 @@ def realistic_rank_triple(model, true_triple_to_eval, all_unique_entities, all_k
         evaluation_triples, all_known_triples
     )  # To calculate the filtered score
 
+    #add true triple to evaluation triples
+    evaluation_triples = np.concatenate([np.expand_dims(true_triple_to_eval, axis=0), evaluation_triples])
     evaluation_triples_scores = evaluate_model(
         model, evaluation_triples, batch_size
     )
+    score = evaluation_triples_scores[0]
+    logging.info(f"score: {score}")
+    evaluation_triples_scores = evaluation_triples_scores[1:]
+    logging.info(f"evaluation_triples_scores: {evaluation_triples_scores}")
 
     optimistic_rank_ = optimistic_rank(score, evaluation_triples_scores, adjust_for_1_indexing)
     pessimistic_rank_ = pessimistic_rank(score, evaluation_triples_scores, adjust_for_1_indexing)

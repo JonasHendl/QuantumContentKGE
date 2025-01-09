@@ -3,7 +3,7 @@
 # and runs rank_eval_pipeline on the test set
 # the results are saved in a pd.DataFrame and exported as a csv
 # the results are also printed to the console
-
+from pathlib import Path
 import glob
 import logging
 import os
@@ -18,6 +18,7 @@ from src.dataclasses import TrainingConfig
 from src.neural_baseline import NeuralBaseline
 from src.quantum_simulation import QuantumSimulation
 from src.rank_based_evaluator import rank_test_pipeline
+from src.utils import determine_best_trial
 
 
 def setup_logging():
@@ -65,8 +66,8 @@ def load_model_fom_serialized_weights(config, weights):
 def get_best_trial_artifacts(
     study: optuna.Study,
 ) -> Tuple[Optional[TrainingConfig], Optional[np.ndarray]]:
-    best_trial = study.best_trial
-
+    # best_trial = study.best_trial
+    best_trial, _ = determine_best_trial(study)
     if (
         "training_config" not in best_trial.user_attrs
         or "best_weights" not in best_trial.user_attrs
@@ -203,7 +204,7 @@ if __name__ == "__main__":
     parser.add_argument(
         "--directory",
         type=str,
-        default="from_hpc/strongly_entangling_6q_quantum_stacking_quantum_wn18rr_label_only", #./evaluation_dbs",
+        default="./temp", #./evaluation_dbs",
         help="Directory containing Optuna study databases (default: current directory)",
     )
     parser.add_argument(
