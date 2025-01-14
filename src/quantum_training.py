@@ -9,7 +9,7 @@ import torch
 from pykeen.datasets import get_dataset
 
 from src.dataclasses import TrainingConfig, loss_fns
-from src.neural_baseline import NeuralBaseline
+from src.neural_baseline import NeuralBaseline, NewNeuralBaseline
 from src.quantum_simulation import QuantumSimulation
 from src.rank_based_evaluator import rank_eval_pipeline
 from src.utils import corrupt_triples, check_for_leakage
@@ -23,6 +23,13 @@ import logging
 # @profile_memory(threshold_percentage=20)
 def dry_run_trial(config) -> float:
     trainer = QuantumTraining(config)
+    metrics, _, _ = rank_eval_pipeline(
+        trainer.model,
+        trainer.kg,
+        n_triples=5,
+        n_evaluation_entities=config.n_eval_entities,
+        batch_size=5000,
+    )
     starting_time = time.time()
     logging.info("Dry run training starting ...")
     _ = trainer.train_epoch(1, is_dry_run=True)
@@ -39,13 +46,7 @@ def dry_run_trial(config) -> float:
     logging.info(f"Time taken for dry run: {time.time() - starting_time}")
     starting_time = time.time()
 
-    metrics, _, _ = rank_eval_pipeline(
-        trainer.model,
-        trainer.kg,
-        n_triples=5,
-        n_evaluation_entities=config.n_eval_entities,
-        batch_size=5000,
-    )
+
     logging.info(f"Time taken for eval: {time.time() - starting_time}")
     logging.info(f"Mean Rank:  {metrics['MR']}!")
     return metrics["MR"]
@@ -71,7 +72,7 @@ def run_trial(trial, config):
             _metrics, times_triples_sampled, stop_study = rank_eval_pipeline(
                 trainer.model,
                 trainer.kg,
-                n_triples=25,
+                n_triples=50,
                 n_evaluation_entities=config.n_eval_entities,
             )
             target = calc_progressive_eval_target_value(times_triples_sampled, intermediate_value)
@@ -116,6 +117,9 @@ class QuantumTraining:
 
         if config.model in ["neural_baseline"]:
             self.model = NeuralBaseline(config)
+        elif config.model in ["new_neural_baseline"]:
+            self.model = NewNeuralBaseline(config)
+
         else:
             self.model = QuantumSimulation(
                 config,

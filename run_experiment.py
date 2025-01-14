@@ -34,7 +34,7 @@ def main():
         search_space = load_search_space(args.search_space_path)
         output_dir = create_directories(search_space)
 
-        # dryrun_w_max_param_config(search_space)
+        dryrun_w_max_param_config(search_space)
 
         study, study_summary = setup_study(search_space, output_dir)
         print(study_summary[0].user_attrs)

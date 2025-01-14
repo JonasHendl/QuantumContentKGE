@@ -19,6 +19,9 @@ def additive_aggregation(inputs, config: AggregationConfig = None):
 def no_aggregation(inputs, config: AggregationConfig = None):
     return inputs[:, 0, :], inputs[:, 2, :]
 
+@jax.jit
+def entire_triple(inputs, config: AggregationConfig = None):
+    return inputs[:, 0, :], inputs[:, 1, :], inputs[:, 2, :]
 
 @jax.jit
 def stacking_aggregation(inputs, config: AggregationConfig = None):
@@ -76,13 +79,22 @@ def entity_predicate_attention_aggregation(inputs, config: {}):
 
     scale_factor = jnp.sqrt(predicate.shape[-1])
     subject_pred_attention = jax.nn.softmax(
-        jnp.dot(subject, predicate.T) / scale_factor
+        jnp.dot(subject, predicate.T).T / scale_factor
     )
+    dot_prod_subject_pred = jnp.dot(subject, predicate.T)
+    jax.debug.print("dot_prod_subject_pred value: {x} ", x=dot_prod_subject_pred)
+    jax.debug.print("subject_pred_attention value: {x} ", x=subject_pred_attention)
+    jax.debug.print("subject: {x} ", x=subject)
+    jax.debug.print("object: {x} ", x=object_)
     object_pred_dot = jnp.dot(object_, predicate.T)
     object_pred_attention = jax.nn.softmax(object_pred_dot / scale_factor)
     subject_predicate = subject_pred_attention @ predicate
     object_predicate = object_pred_attention @ predicate
-
+    logging.info(f"subject_predicate: {subject_predicate.shape}")
+    logging.info(f"object_predicate: {object_predicate.shape}")
+    #jax.debug.print(f"subject predicate{subject_predicate}")
+    jax.debug.print("subject_predicate value: {x} ", x=subject_predicate)
+    #logging.info(np.array(subject_predicate))
     return subject_predicate, object_predicate
 
 @jax.jit
@@ -132,4 +144,5 @@ aggregation_fns = {
     "entity_predicate_attention": entity_predicate_attention_aggregation,
     "distmult": distmult_aggregation,
     "true_entity_predicate_attention": true_entity_predicate_attention_aggregation,
+    "entire_triple": entire_triple,
 }

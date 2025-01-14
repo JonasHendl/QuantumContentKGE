@@ -165,11 +165,48 @@ def neural_baseline_forward(
 
     return outputs.squeeze(-1)
 
+def new_neural_baseline_forward(
+    inputs,
+    weights,
+    map_entity_id_to_embedding,
+    map_relation_id_to_embedding,
+    aggregation_fn,
+    aggregation_config,
+    forward_fn,
+    is_training: bool = True,
+    dropout_rate: float = 0.0,
+    rng_keys=None,
+):
+    """
+    JIT-compatible forward pass for the NeuralBaseline model.
+    """
+    inputs_embeddings = ids_to_embeddings(
+        inputs, map_entity_id_to_embedding, map_relation_id_to_embedding
+    )
+
+    subject, predicate, object_ = aggregation_fn(
+        inputs_embeddings, config=aggregation_config
+    )
+
+    nn_inputs = jnp.concatenate([subject, predicate, object_], axis=1)
+
+    outputs, _ = forward_fn(
+        weights,
+        nn_inputs,
+        is_training=is_training,
+        dropout_rate=dropout_rate,
+        rng_keys=rng_keys,
+    )
+
+    return outputs.squeeze(-1)
 
 _compiled_neural_baseline_forward = jax.jit(
     neural_baseline_forward, static_argnums=(2, 3, 4, 5, 6, 7, 8)
 )
 
+_compiled_new_neural_baseline_forward = jax.jit(
+    new_neural_baseline_forward, static_argnums=(2, 3, 4, 5, 6, 7, 8)
+)
 
 class NeuralBaseline:
     def __init__(self, config) -> None:
@@ -211,6 +248,111 @@ class NeuralBaseline:
 
         self._compiled_forward_fn = jax.jit(
             neural_baseline_forward, static_argnums=(2, 3, 4, 5, 6, 7)
+        )
+
+    @property
+    def weights(self):
+        """Expose parameters as weights for compatibility with training code."""
+        return self._params
+
+    @property
+    def serialized_weights(self):
+        """Serialize weights for storage."""
+        return jax.tree_map(lambda x: x.tolist(), self._params)
+
+    @weights.setter
+    def weights(self, new_weights):
+        """Update parameters when weights are set."""
+        self._params = new_weights
+
+    def set_serialized_weights(self, serialized_weights):
+        restored_weights = []
+        for layer in serialized_weights:
+            batch_norm = BatchNormParams(
+                scale=jnp.array(layer[2][0]),
+                bias=jnp.array(layer[2][1]),
+                mean=jnp.array(layer[2][2]),
+                var=jnp.array(layer[2][3]),
+            )
+            layer_object = LayerParams(
+                weights=jnp.array(layer[0]),
+                bias=jnp.array(layer[1]),
+                batch_norm=batch_norm,
+            )
+            restored_weights.append(layer_object)
+        #    new_mean = momentum * params.mean + (1 - momentum) * batch_mean
+        # TypeError: can't multiply sequence by non-int of type 'float'
+        self._params = restored_weights
+
+    def forward(
+        self,
+        inputs,
+        weights,
+        dropout: float = 0.0,
+        is_training: bool = True,
+        rng_keys=None,
+    ) -> jnp.ndarray:
+        """
+        Forward pass with both dropout and training flags for compatibility.
+        """
+        if rng_keys is not None and (dropout > 0.0 and is_training):
+            dropout_keys = jax.random.split(rng_keys, len(self.hidden_sizes))
+        else:
+            dropout_keys = [None] * len(self.hidden_sizes)
+
+        return self._compiled_forward_fn(
+            inputs,
+            weights,
+            self.map_entity_id_to_embedding,
+            self.map_relation_id_to_embedding,
+            self.aggregation_fn,
+            self.aggregation_config,
+            self.forward_fn,
+            is_training,
+            dropout_rate=dropout,
+            rng_keys=dropout_keys,
+        )
+
+class NewNeuralBaseline:
+    def __init__(self, config) -> None:
+        self.config = config
+        self._aggregation_fn = config.aggregation_fn
+        self.id_to_entity = jax.device_put(read_json(config.look_up_file["entity"]))
+        self.id_to_relation = jax.device_put(read_json(config.look_up_file["relation"]))
+
+        self.aggregation_fn = aggregation_fns.get(self._aggregation_fn, no_aggregation)
+        self.aggregation_config = create_aggregation_config(config)
+
+        single_input_vector = determine_target_dim(config, config.number_qubits)
+        if self._aggregation_fn == "stacking_quantum":
+            single_neural_input = single_input_vector * 2
+        else:
+            single_neural_input = single_input_vector
+        self.input_dim = single_neural_input * 3 # *we take al three inputs
+        self.hidden_sizes = [256, 126, 64, 32, 16, 1]
+        self.init_params, self.forward_fn = create_mlp(self.hidden_sizes)
+
+        key = jax.random.PRNGKey(0)
+        self._params = self.init_params(key, self.input_dim)
+
+        self.sorted_ids, self.sorted_embeddings = _sort_embeddings(self.id_to_entity)
+        self.sorted_relation_ids, self.sorted_relation_embeddings = _sort_embeddings(
+            self.id_to_relation
+        )
+
+        self.map_entity_id_to_embedding = partial(
+            _map_id_to_embedding,
+            sorted_ids=self.sorted_ids,
+            sorted_embeddings=self.sorted_embeddings,
+        )
+        self.map_relation_id_to_embedding = partial(
+            _map_id_to_embedding,
+            sorted_ids=self.sorted_relation_ids,
+            sorted_embeddings=self.sorted_relation_embeddings,
+        )
+
+        self._compiled_forward_fn = jax.jit(
+            new_neural_baseline_forward, static_argnums=(2, 3, 4, 5, 6, 7)
         )
 
     @property

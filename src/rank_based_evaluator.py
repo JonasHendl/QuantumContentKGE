@@ -2,9 +2,11 @@ import logging
 
 import jax.numpy as jnp
 import numpy as np
-from pennylane.numpy import NonDifferentiableError
 from tqdm import tqdm
 
+class InvalidScoreError(Exception):
+    """Custom exception raised when the score is None or NaN."""
+    pass
 
 def aggregate_metrics(ranks):
     metrics = {
@@ -122,9 +124,12 @@ def realistic_rank_triple(model, true_triple_to_eval, all_unique_entities, all_k
         model, evaluation_triples, batch_size
     )
     score = evaluation_triples_scores[0]
-    logging.info(f"score: {score}")
+    if score is None or np.isnan(score):
+        raise InvalidScoreError("Score is None or NaN")
+
+    #logging.info(f"score: {score}")
     evaluation_triples_scores = evaluation_triples_scores[1:]
-    logging.info(f"evaluation_triples_scores: {evaluation_triples_scores}")
+    #logging.info(f"evaluation_triples_scores: {evaluation_triples_scores}")
 
     optimistic_rank_ = optimistic_rank(score, evaluation_triples_scores, adjust_for_1_indexing)
     pessimistic_rank_ = pessimistic_rank(score, evaluation_triples_scores, adjust_for_1_indexing)
