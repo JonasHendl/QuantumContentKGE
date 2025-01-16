@@ -11,7 +11,7 @@ from pykeen.datasets import get_dataset
 from src.custom_pruners import TimeAwareRankPruner
 from src.dataclasses import SearchSpace, negative_samplers
 from src.quantum_models import digital_dim_for_qubit
-
+import torch
 
 def determine_target_dim(config, number_qubits):
     embedding_efficiency = (
@@ -77,10 +77,12 @@ def add_labels(triples, corrupt=False):
 
 
 def corrupt_triples(true_triples, config):
+    # torch.manual_seed(42)
     negative_sampler = negative_samplers[config.negative_sampler](
         mapped_triples=true_triples,
         num_negs_per_pos=config.neg_per_pos_sample,
         filtered=True,
+
     )  # negative_samplers[config.negative_sampler]
     corrupted_triples = negative_sampler.sample(true_triples)
     corrupted_triples = np.squeeze(
@@ -117,7 +119,7 @@ def setup_study(search_space, output_dir: str) -> tuple[optuna.Study, Any]:
     storage_name = os.path.join(output_dir, f"{study_name}.db")
     db_path = f"sqlite:///{storage_name}"
     study = optuna.create_study(
-        sampler=TPESampler(n_startup_trials=100, multivariate=True),
+        sampler=TPESampler(n_startup_trials=25, multivariate=True),
         direction="maximize",
         pruner=TimeAwareRankPruner(),
         storage=db_path,
@@ -133,6 +135,8 @@ def setup_study(search_space, output_dir: str) -> tuple[optuna.Study, Any]:
     return study, study_summary
 
 def get_discrete_neg_pos_values(value):
+    if value ==0:
+        return 0
     if value == 1:
         return 1
     if value == 2:

@@ -82,7 +82,8 @@ class QuantumSimulation:
         initialization_fn = initialization_fns.get(
             config.init_strategy, identity_initialize_weights
         )
-        if config.circuit_type == "three_step":
+        if config.circuit_type in ["three_step", "fqce"] :
+            logging.info("three step circuit weights initialization")
             head_weights = {}
             for id in self.id_to_entity.keys():
                 id = int(id)
@@ -101,7 +102,7 @@ class QuantumSimulation:
                 tail_weights[id] = initialization_fn(
                     config, self.max_wire, key=int(id), init_type=config.init_distribution
                 )
-
+            # logging.info(f"shape of head_weights: {head_weights[0].shape}")
             head_weights = dict_to_array(head_weights)
             relation_weights = dict_to_array(relation_weights)
             tail_weights = dict_to_array(tail_weights)
@@ -155,10 +156,13 @@ class QuantumSimulation:
         rng_keys=jax.random.PRNGKey(0),
     ) -> ArrayImpl:
         """Inputs shape batch_size, 3"""
-        logging.info(f"inputs shape: {inputs.shape}")
+        # logging.info(f"inputs shape: {inputs.shape}")
         if self.aggregation_fn == no_aggregation:
-            print("No aggregation")
+            # print("No aggregation")
             weights = determine_inputs_to_weights(inputs, weights)
+            # jax.debug.print("weights shape {w}", w=weights[0].shape)
+            # inputs shape
+            # jax.debug.print("inputs shape {i}", i=inputs.shape)
         inputs = ids_to_embeddings(
             inputs, self.map_entity_id_to_embedding, self.map_relation_id_to_embedding
         )
@@ -179,7 +183,10 @@ class QuantumSimulation:
                 aggregated_inputs[:, 0, :], aggregated_inputs[:, 1, :]
             )
         dropout_keys = jax.random.split(rng_keys, inputs.shape[0])
-        expanded_circuit = vmap(self.circuit, in_axes=(0, None, None, 0, None))
+        if self.aggregation_fn == no_aggregation:
+            expanded_circuit = vmap(self.circuit, in_axes=(0, 0, None, 0, None))
+        else:
+            expanded_circuit = vmap(self.circuit, in_axes=(0, None, None, 0, None))
         probs = expanded_circuit(
             aggregated_inputs, weights, self.max_wire, dropout_keys, dropout
         )  # if some dim suddenly is not right check here: in_axes=(0, None, None, 0, None))

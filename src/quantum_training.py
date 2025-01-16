@@ -68,11 +68,11 @@ def run_trial(trial, config):
         train_loss = trainer.train_epoch(epoch)
         trial.set_user_attr(f"train_loss_{epoch}", train_loss)
         # if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
-        if epoch % 2 == 0:
+        if epoch % 200 == 0 and epoch > 0: # -------------------------------------------------------------------------------------------------------------------------------------------
             _metrics, times_triples_sampled, stop_study = rank_eval_pipeline(
                 trainer.model,
                 trainer.kg,
-                n_triples=50,
+                n_triples=250,
                 n_evaluation_entities=config.n_eval_entities,
             )
             target = calc_progressive_eval_target_value(times_triples_sampled, intermediate_value)
@@ -124,7 +124,7 @@ class QuantumTraining:
             self.model = QuantumSimulation(
                 config,
             )
-
+        self.model.initial_weights = self.model.weights
         self.optimizer = optax.adam(config.learning_rate)
         self.opt_state = self.optimizer.init(self.model.weights)
         self.cost_fn = loss_fns[config.loss_fn]
@@ -132,7 +132,7 @@ class QuantumTraining:
 
         dataset = get_dataset(dataset=config.data_set_name)
         self.kg = dataset
-        self.train_data = dataset.training.mapped_triples
+        self.train_data = dataset.training.mapped_triples[:20] # -----------------------
         self.valid_data = dataset.validation.mapped_triples
 
         self.rng_key = jax.random.PRNGKey(0)
@@ -160,6 +160,9 @@ class QuantumTraining:
 
     def train_epoch(self, epoch, is_dry_run: bool = False) -> float:
         epoch_loss = []
+        #weights_changed = np.equal(self.model.weights[0], self.model.initial_weights[0])
+        #any_false = jnp.any(weights_changed == False)
+        #logging.info(f"weights changed: {any_false}")
         data = corrupt_triples(self.train_data, self.config)
         batches = generate_batches(data, self.config.batch_size)
         # _ = check_for_leakage(self.kg.testing.mapped_triples, data)
@@ -169,9 +172,6 @@ class QuantumTraining:
             inputs, labels = batch[:, :-1], batch[:, -1]
             self.rng_key, batch_key = jax.random.split(self.rng_key)
             #jax.debug.print("inputs {x}", x=inputs)
-            #change weights here
-           #weights = determine_weights_for_inputs(inputs, self.model.weights)
-            #print(weights)
             weights = self.model.weights
             loss, grads = jax.value_and_grad(self.loss_fn)(
                 weights, inputs, labels, batch_key
@@ -180,13 +180,16 @@ class QuantumTraining:
             updates, self.opt_state = self.optimizer.update(
                 grads, self.opt_state, weights
             )
-
             self.model.weights = optax.apply_updates(weights, updates)
-            logging.info(self.model.weights[0][0])
+
             epoch_loss.append(loss)
             if is_dry_run:
                 break
         logging.info(f"Epoch {epoch}  Train loss: {np.mean(epoch_loss)}")
+        #check if weights are updated compared to self.model.initial_weights
+        #weights_changed = np.equal(self.model.weights[0], self.model.initial_weights[0])
+        #any_false = jnp.any(weights_changed == False)
+       # logging.info(f"weights changed: {any_false}")
         return float(np.mean(epoch_loss))
 
     def report_rank_based_metrics(self, trial, metrics):

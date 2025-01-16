@@ -44,8 +44,6 @@ def efficient_block(features, weights, max_wire):
     AngleEmbedding(features, wires=range(1, max_wire + 1))
     qml.SimplifiedTwoDesign(weights[0], weights[1], wires=range(1, max_wire + 1))
 
-
-# todo don't do this here. where????
 def normalize_n_sigma_to_2pi(sigmas, x):
     # determined by preruns
     mean = 6
@@ -85,21 +83,42 @@ def _dropout(weights, dropout_rate, rng_keys):
         dropout_layers.append(dropout_sublayer)
     return dropout_layers
 
-import numpy as np
-H = 1 / np.sqrt(2) * np.array([[1, 1], [1, -1]])
-
 @partial(jax.jit, static_argnames=["max_wire"])
 @qml.qnode(dev, interface="jax-jit")
 def three_step_circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> ProbabilityMP:
     weights = jnp.concatenate([weights[0], weights[1], weights[2]], axis=0)
     weights = quantum_circuit_dropout(weights, dropout, rng_keys)
-    # jax.debug.print("weights shape {w}", w=weights.shape)
+    # jax.debug.print("three_step shape {w}", w=weights.shape)
+    # inputs
+    # jax.debug.print("three_step inputs shape {i}", i=inputs.shape)
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
     control(strongly_entangling_block, inputs[0], weights[0:1, ...], max_wire)
     control(strongly_entangling_layers, inputs[0], weights[1:2, ...], max_wire)
     control(
         strongly_entangling_block,
+        inputs[1],
+        weights[2:3, ...],
+        condition=False,
+        max_wire=max_wire,
+    )
+    qml.Hadamard(wires=ancilla_qubit)
+    return qml.probs(wires=[0])
+
+@partial(jax.jit, static_argnames=["max_wire"])
+@qml.qnode(dev, interface="jax-jit")
+def fqce_circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> ProbabilityMP:
+    weights = jnp.concatenate([weights[0], weights[1], weights[2]], axis=0)
+    weights = quantum_circuit_dropout(weights, dropout, rng_keys)
+    # jax.debug.print("fqce weights shape {w}", w=weights.shape)
+    # inputs
+    # jax.debug.print("fqce inputs shape {i}", i=inputs.shape)
+    ancilla_qubit = [0]
+    qml.Hadamard(wires=ancilla_qubit)
+    control(strongly_entangling_layers, inputs[0], weights[0:1, ...], max_wire)
+    control(strongly_entangling_layers, inputs[0], weights[1:2, ...], max_wire)
+    control(
+        strongly_entangling_layers,
         inputs[1],
         weights[2:3, ...],
         condition=False,
@@ -156,6 +175,7 @@ circuit_fns = {
     "strongly_entangling": circuit,
     "efficient": efficient_circuit,
     "three_step": three_step_circuit,
+    "fqce": fqce_circuit,
 }
 
 
