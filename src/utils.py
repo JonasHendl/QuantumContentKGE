@@ -15,7 +15,7 @@ from src.quantum_models import digital_dim_for_qubit
 
 def determine_target_dim(config, number_qubits):
     embedding_efficiency = (
-        digital_dim_for_qubit)[config.circuit_type]
+        digital_dim_for_qubit)[config.layer_type]
     digital_dims = embedding_efficiency(number_qubits)
     if config.aggregation_fn == "stacking_quantum":
         return int(digital_dims / 2)

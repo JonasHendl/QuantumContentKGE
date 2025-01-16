@@ -1,0 +1,2 @@
+study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
+strongly_entangling_6q_neural_baseline_additive_quantum_fb15k237_label_desc,fb15k237,neural_baseline,702.0,9566.330927683726,0.0001816669879513829,0.0,0.0,0.0

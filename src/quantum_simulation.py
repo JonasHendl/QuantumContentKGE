@@ -12,6 +12,50 @@ from src.model_utils import _map_id_to_embedding, _sort_embeddings, ids_to_embed
 from src.utils import read_json
 from src.quantum_models import circuit_fns
 
+def determine_weights(input_ids: jnp.ndarray, weights: jnp.ndarray) -> jnp.ndarray:
+    """
+    input_ids: jnp.array of shape (batch_size,) with integer IDs
+    weights: jnp.array of shape (num_ids, D) containing weight vectors
+    returns: jnp.array of shape (batch_size, D)
+    """
+    return weights[input_ids.astype(jnp.int32)]
+
+def determine_inputs_to_weights(
+    inputs: jnp.ndarray,
+    all_weights: list[jnp.ndarray, jnp.ndarray, jnp.ndarray]
+) -> tuple[jnp.ndarray, jnp.ndarray, jnp.ndarray]:
+    """
+    inputs: shape (3, batch_size)
+    all_weights: list of 3 weight arrays [head_weights, relation_weights, tail_weights]
+    returns: tuple of three arrays (head_weights, relation_weights, tail_weights)
+    """
+    inputs_head = inputs[:, 0]
+    inputs_relation = inputs[:, 1]
+    inputs_tail = inputs[:, 2]
+    head_weights = determine_weights(inputs_head, all_weights[0])
+    relation_weights = determine_weights(inputs_relation, all_weights[1])
+    tail_weights = determine_weights(inputs_tail, all_weights[2])
+
+    return head_weights, relation_weights, tail_weights
+
+def dict_to_array(weight_dict):
+    """
+    Convert a dictionary of weights to a single array, handling missing indices.
+    Assumes indices start at 0 and go up to max_id.
+    """
+    max_id = max(weight_dict.keys())
+    vector_shape = weight_dict.get(0).shape # Get size of weight vectors
+    #jax.debug.print("max_id {id}, vector_size {size}", id=max_id, size=vector_shape)
+    # Initialize weights array with zeros
+    weights = jnp.zeros((max_id + 1,) + vector_shape)
+   # jax.debug.print("weights {w}", w=weights)
+
+    # Fill in the known weights
+    for idx, weight in weight_dict.items():
+        weights = weights.at[idx].set(jnp.array(weight))
+
+    return weights
+
 
 def calc_prob_spo(probs):
     return 2 * probs[:, 0] - 1
@@ -38,11 +82,37 @@ class QuantumSimulation:
         initialization_fn = initialization_fns.get(
             config.init_strategy, identity_initialize_weights
         )
-        self.weights = self.initialize_head_tail_weights(
-            lambda *args, **kwargs: initialization_fn(
-                *args, **kwargs, init_type=config.init_distribution
+        if config.circuit_type == "three_step":
+            head_weights = {}
+            for id in self.id_to_entity.keys():
+                id = int(id)
+                head_weights[id] = initialization_fn(
+                    config, self.max_wire, key=id, init_type=config.init_distribution
+                )
+            relation_weights = {}
+            for id in self.id_to_relation.keys():
+                id = int(id)
+                relation_weights[id] = initialization_fn(
+                    config, self.max_wire, key=int(id), init_type=config.init_distribution
+                )
+            tail_weights = {}
+            for id in self.id_to_entity.keys():
+                id = int(id)
+                tail_weights[id] = initialization_fn(
+                    config, self.max_wire, key=int(id), init_type=config.init_distribution
+                )
+
+            head_weights = dict_to_array(head_weights)
+            relation_weights = dict_to_array(relation_weights)
+            tail_weights = dict_to_array(tail_weights)
+
+            self.weights = [head_weights, relation_weights, tail_weights]
+        else:
+            self.weights = self.initialize_head_tail_weights(
+                lambda *args, **kwargs: initialization_fn(
+                    *args, **kwargs, init_type=config.init_distribution
+                )
             )
-        )
 
         self.sorted_ids, self.sorted_embeddings = _sort_embeddings(self.id_to_entity)
         self.sorted_relation_ids, self.sorted_relation_embeddings = _sort_embeddings(
@@ -85,18 +155,19 @@ class QuantumSimulation:
         rng_keys=jax.random.PRNGKey(0),
     ) -> ArrayImpl:
         """Inputs shape batch_size, 3"""
-
+        logging.info(f"inputs shape: {inputs.shape}")
+        if self.aggregation_fn == no_aggregation:
+            print("No aggregation")
+            weights = determine_inputs_to_weights(inputs, weights)
         inputs = ids_to_embeddings(
             inputs, self.map_entity_id_to_embedding, self.map_relation_id_to_embedding
         )
-
         subject_predicate, object_ = self.aggregation_fn(
             inputs, config=self.aggregation_config
         )
         # logging.info(subject_predicate)
         aggregated_inputs = jnp.stack((subject_predicate, object_), axis=1)
         # aggregated_inputs shape batch_size, 2, number_qubits
-        # logging.info(aggregated_inputs)
         '''if self.aggregated_inputs is None:
             self.aggregated_inputs = aggregated_inputs
         else:
@@ -107,12 +178,12 @@ class QuantumSimulation:
             return batched_dot_product(
                 aggregated_inputs[:, 0, :], aggregated_inputs[:, 1, :]
             )
-
         dropout_keys = jax.random.split(rng_keys, inputs.shape[0])
         expanded_circuit = vmap(self.circuit, in_axes=(0, None, None, 0, None))
         probs = expanded_circuit(
             aggregated_inputs, weights, self.max_wire, dropout_keys, dropout
         )  # if some dim suddenly is not right check here: in_axes=(0, None, None, 0, None))
+        probs = jnp.squeeze(probs)
         return calc_prob_spo(probs)
 
     """def draw_circuit(self) -> None:

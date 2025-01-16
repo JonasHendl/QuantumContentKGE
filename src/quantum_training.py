@@ -27,7 +27,7 @@ def dry_run_trial(config) -> float:
         trainer.model,
         trainer.kg,
         n_triples=5,
-        n_evaluation_entities=config.n_eval_entities,
+        n_evaluation_entities=20,
         batch_size=5000,
     )
     starting_time = time.time()
@@ -168,7 +168,10 @@ class QuantumTraining:
             batch = jax.device_put(batch)
             inputs, labels = batch[:, :-1], batch[:, -1]
             self.rng_key, batch_key = jax.random.split(self.rng_key)
-
+            #jax.debug.print("inputs {x}", x=inputs)
+            #change weights here
+           #weights = determine_weights_for_inputs(inputs, self.model.weights)
+            #print(weights)
             weights = self.model.weights
             loss, grads = jax.value_and_grad(self.loss_fn)(
                 weights, inputs, labels, batch_key
@@ -179,7 +182,7 @@ class QuantumTraining:
             )
 
             self.model.weights = optax.apply_updates(weights, updates)
-
+            logging.info(self.model.weights[0][0])
             epoch_loss.append(loss)
             if is_dry_run:
                 break

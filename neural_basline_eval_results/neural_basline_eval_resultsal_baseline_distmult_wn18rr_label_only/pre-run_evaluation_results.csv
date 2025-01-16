@@ -1,0 +1,2 @@
+study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
+strongly_entangling_6q_neural_baseline_distmult_wn18rr_label_only,wn18rr,neural_baseline,1.0068362045392398,8284.635772913816,0.025188536728039557,0.004103967168262654,0.0140218878248974,0.06121751025991792
