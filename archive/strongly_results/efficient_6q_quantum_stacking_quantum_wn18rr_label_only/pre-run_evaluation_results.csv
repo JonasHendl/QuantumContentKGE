@@ -1,2 +1,0 @@
-study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
-efficient_6q_quantum_stacking_quantum_wn18rr_label_only,wn18rr,quantum,1.0000543298145723,20757.388850889194,0.0029356362285062046,0.0,0.0003419972640218878,0.0047879616963064295

@@ -1,2 +1,0 @@
-study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
-strongly_entangling_6q_neural_baseline_stacking_quantum_wn18rr_label_only,wn18rr,neural_baseline,113.0,7599.401846785226,0.02336517668381035,0.004103967168262654,0.015047879616963064,0.04958960328317374

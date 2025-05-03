@@ -1,2 +1,0 @@
-study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
-strongly_entangling_6q_neural_baseline_additive_quantum_wn18rr_label_desc,wn18rr,neural_baseline,113.0,1.0,1.0,1.0,1.0,1.0

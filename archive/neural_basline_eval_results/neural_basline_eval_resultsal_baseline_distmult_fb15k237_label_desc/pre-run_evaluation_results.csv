@@ -1,2 +1,0 @@
-study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
-strongly_entangling_6q_neural_baseline_distmult_fb15k237_label_desc,fb15k237,neural_baseline,1.0582750582750582,11132.258856052451,0.0001848790473157801,0.0,0.0,4.892846658185733e-05

@@ -1,2 +1,0 @@
-study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
-strongly_entangling_6q_neural_baseline_predicate_entity_attention_wn18rr_label_only,wn18rr,neural_baseline,113.0,40112.48016415869,2.4931359213068994e-05,0.0,0.0,0.0
