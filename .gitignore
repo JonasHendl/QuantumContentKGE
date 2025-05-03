@@ -13,6 +13,9 @@ notebooks/runs/
 .idea/qnlp.iml
 validate_number_triples.ipynb
 gpu_monitoring/
-logs/
+archive/logs/
 /gpu_monitoring/
 */*.json
+/archive
+/.idea
+archive/

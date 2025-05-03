@@ -1,0 +1,15 @@
++ export PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512
++ PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512
++ export XLA_PYTHON_CLIENT_MEM_FRACTION=0.80
++ XLA_PYTHON_CLIENT_MEM_FRACTION=0.80
++ export XLA_PYTHON_CLIENT_PREALLOCATE=false
++ XLA_PYTHON_CLIENT_PREALLOCATE=false
++ YAML_FILE=neural_baseline_entity_predicate_attention_wn18rr_label_desc.yaml
+++ basename neural_baseline_entity_predicate_attention_wn18rr_label_desc
++ EXPERIMENT_NAME=neural_baseline_entity_predicate_attention_wn18rr_label_desc
++ export SLURM_JOB_NAME=neural_baseline_entity_predicate_attention_wn18rr_label_desc
++ SLURM_JOB_NAME=neural_baseline_entity_predicate_attention_wn18rr_label_desc
++ exec
+++ tee -a outputs/strongly_entangling_6q_neural_baseline_entity_predicate_attention_wn18rr_label_desc/497489_neural_baseline_entity_predicate_attention_wn18rr_label_desc_19-14-04.log
+slurmstepd: error: Detected 1 oom_kill event in StepId=497489.batch. Some of the step tasks have been OOM Killed.
+slurmstepd: error: Unable to send job complete message: Zero Bytes were transmitted or received

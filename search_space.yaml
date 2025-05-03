@@ -1,9 +1,11 @@
 # Model parameters
 experiment_name: "local_test"
-model: "quantum" # "quantum" neural_baseline
-circuit_type:  "efficient" # efficient  strongly_entangling
-layer_type: "simplified_two_design"# simplified_two_design strongly_entangling
-aggregation_fn: "entity_predicate_attention"
+model: "quantum" # "quantum" neural_baseline new_neural_baseline
+circuit_type:  "three_step" # efficient  strongly_entangling three_step fqce
+layer_type: "strongly_entangling"# simplified_two_design strongly_entangling
+aggregation_fn: "entire_triple"
+  # "entire_triple"
+# no_aggregation
 #  "additive_quantum"
 # "scaled_additive_quantum"
 #    - "stacking_baseline"
@@ -20,29 +22,29 @@ init_strategy:
 init_distribution:
     - "normal"
 #    - "uniform"
-percentage_subject_predicate_low: 0
-percentage_subject_predicate_high: 1
+percentage_subject_predicate_low: 0.5
+percentage_subject_predicate_high: 0.5
 
-strongly_entangling_layers_low: 1
-strongly_entangling_layers_high: 1
+strongly_entangling_layers_low: 3
+strongly_entangling_layers_high: 3
 
 dropout_low: 0
 dropout_high: 10
-number_qubits_low: 4
-number_qubits_high: 4 #8
+number_qubits_low: 2
+number_qubits_high: 2 #8
 
 #Trianing parameters
-epochs: 2
+epochs: 80
 
 batch_size_low: 6
 batch_size_high: 9
 
-learning_rate_low: 0.0001
-learning_rate_high: 0.05
+learning_rate_low: 0.01 #0.0001
+learning_rate_high: 0.01 #0.05
 
 loss_fn:
   - "mean_squared_error"
-  - "binary_cross_entropy_loss"
+#  - "binary_cross_entropy_loss"
 
 negative_samplers:
   - "bernoulli"
@@ -70,5 +72,5 @@ nld_keys:
 data_set_name: "wn18rr"
 out_put_folder: ""
 custom_look_up_folder: "custom_look_up"
-n_trials: 2
+n_trials: 100
 base_line: None #"cosine_base_line"

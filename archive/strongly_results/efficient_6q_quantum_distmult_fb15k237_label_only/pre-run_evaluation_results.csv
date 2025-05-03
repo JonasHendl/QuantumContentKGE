@@ -1,0 +1,2 @@
+study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
+efficient_6q_quantum_distmult_fb15k237_label_only,fb15k237,quantum,1.0000752472625045,14317.162564830218,0.00012166984031688491,0.0,0.0,0.0

@@ -12,11 +12,11 @@ from optuna.pruners import BasePruner
 class TimeAwareRankPruner(BasePruner):
     def __init__(
         self,
-        patience: int = 10,  # Number of epochs to wait for improvement
+        patience: int = 0,  # Number of epochs to wait for improvement
         min_improvement: float = 4,  # Minimum improvement in samples perfect * samples_per_eval = 25
-        min_epochs: int = 150,  # 5 Minimum epochs before allowing pruning
+        min_epochs: int = 10,  # 5 Minimum epochs before allowing pruning
         window_size: int = 5,  # Window size for smoothing
-        max_stagnation_hours: float = 2.0,  # Maximum hours without improvement
+        max_stagnation_hours: float = 0,  # Maximum hours without improvement
         epoch_time_minutes: float = 60.0,  # Expected time per epoch
     ):
         self.patience = patience

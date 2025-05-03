@@ -1,0 +1,14 @@
++ export PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512
++ PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512
++ export XLA_PYTHON_CLIENT_MEM_FRACTION=0.80
++ XLA_PYTHON_CLIENT_MEM_FRACTION=0.80
++ export XLA_PYTHON_CLIENT_PREALLOCATE=false
++ XLA_PYTHON_CLIENT_PREALLOCATE=false
++ YAML_FILE=neural_baseline_stacking_quantum_fb15k237_label_only.yaml
+++ basename neural_baseline_stacking_quantum_fb15k237_label_only
++ EXPERIMENT_NAME=neural_baseline_stacking_quantum_fb15k237_label_only
++ export SLURM_JOB_NAME=neural_baseline_stacking_quantum_fb15k237_label_only
++ SLURM_JOB_NAME=neural_baseline_stacking_quantum_fb15k237_label_only
++ exec
+++ tee -a outputs/strongly_entangling_6q_neural_baseline_stacking_quantum_fb15k237_label_only/497482_neural_baseline_stacking_quantum_fb15k237_label_only_19-14-04.log
+slurmstepd: error: *** JOB 497482 ON i8033 CANCELLED AT 2025-01-02T10:34:08 DUE TO TIME LIMIT ***

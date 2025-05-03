@@ -1,0 +1,74 @@
+# Model parameters
+experiment_name: "local_test"
+model: "neural_baseline" # "quantum" neural_baseline
+circuit_type:  "efficient" # efficient  strongly_entangling
+layer_type: "efficient"# simplified_two_design strongly_entangling
+aggregation_fn: "additive_baseline"
+#  "additive_quantum"
+# "scaled_additive_quantum"
+#    - "stacking_baseline"
+#    - "additive_baseline"
+#    - "nlm_join_baseline"
+  #    - "nlm_join_quantum"
+
+init_weights_equally:
+  - False
+#  - True
+init_strategy:
+#  - "identity"
+ - "default"
+init_distribution:
+    - "normal"
+#    - "uniform"
+percentage_subject_predicate_low: 0
+percentage_subject_predicate_high: 1
+
+strongly_entangling_layers_low: 1
+strongly_entangling_layers_high: 1
+
+dropout_low: 0
+dropout_high: 10
+number_qubits_low: 4
+number_qubits_high: 4 #8
+
+#Trianing parameters
+epochs: 1
+
+batch_size_low: 6
+batch_size_high: 9
+
+learning_rate_low: 0.0001
+learning_rate_high: 0.05
+
+loss_fn:
+  - "mean_squared_error"
+  - "binary_cross_entropy_loss"
+
+negative_samplers:
+  - "bernoulli"
+#  - "basic"
+
+neg_per_pos_sample_low: 7
+neg_per_pos_sample_high: 7 #9
+
+
+# Embedding parameters
+dimensionality_reduction_models:  ["UMAP"] #, "UMAP"] # #["direct"]
+embedding_model_names:
+- "jinaai/jina-embeddings-v3"
+#- "jinaai/jina-embeddings-v3"
+ # - "jinaai/jina-embeddings-v3"
+ # - "allmpnet--base-v2"
+ # - "bert-base-uncased"
+#  - "paraphrase-MiniLM-L6-v2"
+# - "all-MiniLM-L6-v2"
+ # - "all-mpnet-base-v2"
+# - all-mpnet-base-v2
+ #- "id2vec
+nld_keys:
+  - "label"
+data_set_name: "wn18rr"
+out_put_folder: ""
+custom_look_up_folder: "custom_look_up"
+n_trials: 3
+base_line: None

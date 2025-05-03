@@ -69,7 +69,7 @@ class SearchSpace(BaseModel):
     strongly_entangling_layers_high: int
     dropout_low: float
     dropout_high: float
-    number_qubits_low: int
+    number_qubits_low: int #number of qubits used for the circuit NOT counting the ancilla bit
     number_qubits_high: int
 
     epochs: int

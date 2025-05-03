@@ -1,0 +1,9 @@
+study_name,data_set,model,MR,MRR,Hits@1,Hits@3,Hits@10,label_type,base_model,Hits@1,Hits@3,Hits@10
+neural_baseline_additive_quantum_wn18rr_label_only,wn18rr,neural_baseline,8671,0.0481,1.33,4.10,11.35,label_only,neural_baseline_additive_quantum,0.013337893,0.041039672,0.113543092
+neural_baseline_distmult_wn18rr_label_only,wn18rr,neural_baseline,8285,0.0252,0.41,1.40,6.12,label_only,neural_baseline_distmult,0.004103967,0.014021888,0.06121751
+neural_baseline_scaled_additive_quantum_wn18rr_label_only,wn18rr,neural_baseline,7814,0.0429,1.03,3.42,10.36,label_only,neural_baseline_scaled_additive_quantum,0.010259918,0.034199726,0.103625171
+neural_baseline_stacking_quantum_wn18rr_label_only,wn18rr,neural_baseline,7599,0.0234,0.41,1.50,4.96,label_only,neural_baseline_stacking_quantum,0.004103967,0.01504788,0.049589603
+neural_baseline_additive_quantum_wn18rr_label_desc,wn18rr,neural_baseline,5463,0.0135,0.00,0.07,0.96,label_desc,neural_baseline_additive_quantum,0,0.000683995,0.009575923
+neural_baseline_distmult_wn18rr_label_desc,wn18rr,neural_baseline,1550,0.0457,0.82,2.53,10.91,label_desc,neural_baseline_distmult,0.008207934,0.025307798,0.109097127
+neural_baseline_scaled_additive_quantum_wn18rr_label_desc,wn18rr,neural_baseline,2631,0.0216,0.48,0.89,3.73,label_desc,neural_baseline_scaled_additive_quantum,0.004787962,0.008891929,0.037277702
+neural_baseline_stacking_quantum_wn18rr_label_desc,wn18rr,neural_baseline,2707,0.0340,0.79,2.02,6.91,label_desc,neural_baseline_stacking_quantum,0.007865937,0.020177839,0.069083447

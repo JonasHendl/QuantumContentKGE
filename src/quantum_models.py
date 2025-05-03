@@ -45,7 +45,7 @@ def efficient_block(features, weights, max_wire):
     qml.SimplifiedTwoDesign(weights[0], weights[1], wires=range(1, max_wire + 1))
 
 def normalize_n_sigma_to_2pi(sigmas, x):
-    # determined by preruns
+    # determined by preruns, If you add  a dataset or change something major a better solution would be needed
     mean = 6
     standard_deviation = 3.5
     x_centered = x - mean
@@ -91,13 +91,17 @@ def three_step_circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> Prob
     # jax.debug.print("three_step shape {w}", w=weights.shape)
     # inputs
     # jax.debug.print("three_step inputs shape {i}", i=inputs.shape)
+    jax.debug.print("a three_step inputs shape {i}", i=inputs.shape)
+    jax.debug.print("0 three_step inputs shape[0] {i}", i=inputs[0].shape)
+
+    jax.debug.print("three_step inputs shape[1] {i}", i=inputs[-1].shape)
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
     control(strongly_entangling_block, inputs[0], weights[0:1, ...], max_wire)
-    control(strongly_entangling_layers, inputs[0], weights[1:2, ...], max_wire)
+    control(strongly_entangling_layers, inputs[0], weights[1:2, ...], max_wire) # the inputs [0] does nothing here. I just want to use the same function signature as for the block
     control(
         strongly_entangling_block,
-        inputs[1],
+        inputs[-1],
         weights[2:3, ...],
         condition=False,
         max_wire=max_wire,
@@ -115,11 +119,11 @@ def fqce_circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> Probabilit
     # jax.debug.print("fqce inputs shape {i}", i=inputs.shape)
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
-    control(strongly_entangling_layers, inputs[0], weights[0:1, ...], max_wire)
+    control(strongly_entangling_layers, inputs[0], weights[0:1, ...], max_wire)  # the inputs [0] does nothing here.
     control(strongly_entangling_layers, inputs[0], weights[1:2, ...], max_wire)
     control(
         strongly_entangling_layers,
-        inputs[1],
+        inputs[-1],
         weights[2:3, ...],
         condition=False,
         max_wire=max_wire,
@@ -140,7 +144,7 @@ def circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> ProbabilityMP:
     control(strongly_entangling_block, inputs[0], weights[0:1, ...], max_wire)
     control(
         strongly_entangling_block,
-        inputs[1],
+        inputs[-1],
         weights[1:2, ...],
         condition=False,
         max_wire=max_wire,
@@ -162,7 +166,7 @@ def efficient_circuit(
     control(efficient_block, inputs[0], weights[0], max_wire)
     control(
         efficient_block,
-        inputs[1],
+        inputs[-1],
         weights[1],
         condition=False,
         max_wire=max_wire,

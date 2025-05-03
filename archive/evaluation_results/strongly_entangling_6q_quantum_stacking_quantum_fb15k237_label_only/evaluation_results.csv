@@ -1,0 +1,2 @@
+study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
+strongly_entangling_6q_quantum_stacking_quantum_fb15k237_label_only,fb15k237,quantum,1.0000830722096876,14326.782537430277,0.00017213675867194637,0.0,0.0,9.785693316371466e-05

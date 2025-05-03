@@ -166,11 +166,11 @@ class QuantumSimulation:
         inputs = ids_to_embeddings(
             inputs, self.map_entity_id_to_embedding, self.map_relation_id_to_embedding
         )
-        subject_predicate, object_ = self.aggregation_fn(
+        aggregated_inputs = self.aggregation_fn(
             inputs, config=self.aggregation_config
         )
         # logging.info(subject_predicate)
-        aggregated_inputs = jnp.stack((subject_predicate, object_), axis=1)
+
         # aggregated_inputs shape batch_size, 2, number_qubits
         '''if self.aggregated_inputs is None:
             self.aggregated_inputs = aggregated_inputs
@@ -188,7 +188,7 @@ class QuantumSimulation:
         else:
             expanded_circuit = vmap(self.circuit, in_axes=(0, None, None, 0, None))
         probs = expanded_circuit(
-            aggregated_inputs, weights, self.max_wire, dropout_keys, dropout
+            aggregated_inputs, weights, self.max_wire, dropout_keys, dropout #change the index from 1 to -1 in the functions
         )  # if some dim suddenly is not right check here: in_axes=(0, None, None, 0, None))
         probs = jnp.squeeze(probs)
         return calc_prob_spo(probs)

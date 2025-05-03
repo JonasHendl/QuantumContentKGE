@@ -55,6 +55,7 @@ def transform_results(df):
 
     # Extract base_model by removing the last three segments
     df["base_model"] = df["study_name"].apply(lambda x: "_".join(x.split("_")[:-3]))
+    return df
 
     # Create pairs of quantum and neural baseline models
     model_pairs = []
@@ -168,13 +169,13 @@ def main():
     )
     parser.add_argument(
         "--directory",
-        default="evaluation_results",
+        default="strongly_results",
         type=str,
         help="Directory to search for CSV files",
     )
     parser.add_argument(
         "--output",
-        default="main_run_combined_evaluation_results.csv",
+        default="strongly_run_combined_evaluation_results.csv",
         type=str,
         help="Output CSV file path",
     )

@@ -1,0 +1,14 @@
++ export PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512
++ PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512
++ export XLA_PYTHON_CLIENT_MEM_FRACTION=0.80
++ XLA_PYTHON_CLIENT_MEM_FRACTION=0.80
++ export XLA_PYTHON_CLIENT_PREALLOCATE=false
++ XLA_PYTHON_CLIENT_PREALLOCATE=false
++ YAML_FILE=quantum_stacking_quantum_wn18rr_label_only.yaml
+++ basename quantum_stacking_quantum_wn18rr_label_only
++ EXPERIMENT_NAME=quantum_stacking_quantum_wn18rr_label_only
++ export SLURM_JOB_NAME=quantum_stacking_quantum_wn18rr_label_only
++ SLURM_JOB_NAME=quantum_stacking_quantum_wn18rr_label_only
++ exec
+++ tee -a outputs/strongly_entangling_6q_quantum_stacking_quantum_wn18rr_label_only/497464_quantum_stacking_quantum_wn18rr_label_only_19-14-04.log
+slurmstepd: error: Unable to send job complete message: Zero Bytes were transmitted or received

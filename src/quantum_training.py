@@ -27,7 +27,7 @@ def dry_run_trial(config) -> float:
         trainer.model,
         trainer.kg,
         n_triples=5,
-        n_evaluation_entities=20,
+        n_evaluation_entities=5,
         batch_size=5000,
     )
     starting_time = time.time()
@@ -68,17 +68,18 @@ def run_trial(trial, config):
         train_loss = trainer.train_epoch(epoch)
         trial.set_user_attr(f"train_loss_{epoch}", train_loss)
         # if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
-        if epoch % 200 == 0 and epoch > 0: # -------------------------------------------------------------------------------------------------------------------------------------------
+        if epoch % 25 == 0:
             _metrics, times_triples_sampled, stop_study = rank_eval_pipeline(
                 trainer.model,
                 trainer.kg,
-                n_triples=250,
+                n_triples=200,
                 n_evaluation_entities=config.n_eval_entities,
             )
             target = calc_progressive_eval_target_value(times_triples_sampled, intermediate_value)
-            trainer.report_rank_based_metrics(trial, _metrics)
+            trainer.report_rank_based_metrics("train", trial, _metrics)
             intermediate_value = _metrics["MR"]
             logging.info(f"target: {target}")
+            trainer.report_rank_based_metrics("eval", trial, _metrics)
 
         trial.report(target, epoch)
         if best_times_triples_sampled < times_triples_sampled or (intermediate_value < best_intermediate_value and best_times_triples_sampled == times_triples_sampled):
@@ -93,6 +94,7 @@ def run_trial(trial, config):
             trial.set_user_attr("best_times_triples_sampled", best_times_triples_sampled)
             trial.set_user_attr("best_weights", trainer.model.serialized_weights)
             logging.info(f"Number of times new triples sampled: {times_triples_sampled}")
+            trainer.report_rank_based_metrics("best", trial, _metrics)
             if stop_study:
                 logging.info("Stopping study, because perfect score achieved!")
                 trial.study.set_user_attr('perfect_on_eval', True)
@@ -132,7 +134,7 @@ class QuantumTraining:
 
         dataset = get_dataset(dataset=config.data_set_name)
         self.kg = dataset
-        self.train_data = dataset.training.mapped_triples[:20] # -----------------------
+        self.train_data = dataset.training.mapped_triples
         self.valid_data = dataset.validation.mapped_triples
 
         self.rng_key = jax.random.PRNGKey(0)
@@ -192,11 +194,11 @@ class QuantumTraining:
        # logging.info(f"weights changed: {any_false}")
         return float(np.mean(epoch_loss))
 
-    def report_rank_based_metrics(self, trial, metrics):
+    def report_rank_based_metrics(self, train_eval_best, trial, metrics):
         logging.info(f"Metrics: {metrics}")
-        trial.set_user_attr("MR", metrics["MR"])
-        trial.set_user_attr("MRR", metrics["MRR"])
-        trial.set_user_attr("Hits@1", metrics["Hits@1"])
-        trial.set_user_attr("Hits@3", metrics["Hits@3"])
-        trial.set_user_attr("Hits@10", metrics["Hits@10"])
+        trial.set_user_attr(f"{train_eval_best}_MR", metrics["MR"])
+        trial.set_user_attr(f"{train_eval_best}_MRR", metrics["MRR"])
+        trial.set_user_attr(f"{train_eval_best}_Hits@1", metrics["Hits@1"])
+        trial.set_user_attr(f"{train_eval_best}_Hits@3", metrics["Hits@3"])
+        trial.set_user_attr(f"{train_eval_best}_Hits@10", metrics["Hits@10"])
         return metrics

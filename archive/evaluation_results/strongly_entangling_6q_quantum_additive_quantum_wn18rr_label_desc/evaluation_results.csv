@@ -1,0 +1,2 @@
+study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
+strongly_entangling_6q_quantum_additive_quantum_wn18rr_label_desc,wn18rr,quantum,1.000052225866427,19386.98461012312,0.00010336995312647855,0.0,0.0,0.0

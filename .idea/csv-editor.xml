@@ -3,49 +3,14 @@
   <component name="CsvFileAttributes">
     <option name="attributeMap">
       <map>
-        <entry key="\combined_evaluation_results.csv">
+        <entry key="\archive\best_trial_values.csv">
           <value>
             <Attribute>
               <option name="separator" value="," />
             </Attribute>
           </value>
         </entry>
-        <entry key="\evaluation_results\quantum_entity_predicate_attention_fb15k237_label_desc\evaluation_results.csv">
-          <value>
-            <Attribute>
-              <option name="separator" value="," />
-            </Attribute>
-          </value>
-        </entry>
-        <entry key="\evaluation_results\quantum_predicate_entity_attention_fb15k237_label_desc\evaluation_results.csv">
-          <value>
-            <Attribute>
-              <option name="separator" value="," />
-            </Attribute>
-          </value>
-        </entry>
-        <entry key="\evaluation_results\quantum_predicate_entity_attention_wn18rr_label_only\evaluation_results.csv">
-          <value>
-            <Attribute>
-              <option name="separator" value="," />
-            </Attribute>
-          </value>
-        </entry>
-        <entry key="\test_results\local_test\evaluation_results.csv">
-          <value>
-            <Attribute>
-              <option name="separator" value="," />
-            </Attribute>
-          </value>
-        </entry>
-        <entry key="\test_results\quantum_predicate_entity_attention_fb15k237_label_desc\evaluation_results.csv">
-          <value>
-            <Attribute>
-              <option name="separator" value="," />
-            </Attribute>
-          </value>
-        </entry>
-        <entry key="\test_results\quantum_predicate_entity_attention_wn18rr_label_only\evaluation_results.csv">
+        <entry key="\archive\strongly_results\strongly_entangling_6q_neural_baseline_distmult_wn18rr_label_desc\pre-run_evaluation_results.csv">
           <value>
             <Attribute>
               <option name="separator" value="," />

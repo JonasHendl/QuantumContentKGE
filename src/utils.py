@@ -11,7 +11,6 @@ from pykeen.datasets import get_dataset
 from src.custom_pruners import TimeAwareRankPruner
 from src.dataclasses import SearchSpace, negative_samplers
 from src.quantum_models import digital_dim_for_qubit
-import torch
 
 def determine_target_dim(config, number_qubits):
     embedding_efficiency = (

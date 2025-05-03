@@ -1,0 +1,2 @@
+study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
+efficient_6q_quantum_additive_quantum_wn18rr_label_desc,wn18rr,quantum,1.0000617415056037,37449.92373461012,2.9551494957935886e-05,0.0,0.0,0.0

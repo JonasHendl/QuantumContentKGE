@@ -1,0 +1,13 @@
++ export PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512
++ PYTORCH_CUDA_ALLOC_CONF=max_split_size_mb:512
++ export XLA_PYTHON_CLIENT_MEM_FRACTION=0.80
++ XLA_PYTHON_CLIENT_MEM_FRACTION=0.80
++ export XLA_PYTHON_CLIENT_PREALLOCATE=false
++ XLA_PYTHON_CLIENT_PREALLOCATE=false
++ YAML_FILE=quantum_stacking_quantum_fb15k237_label_desc.yaml
+++ basename quantum_stacking_quantum_fb15k237_label_desc
++ EXPERIMENT_NAME=quantum_stacking_quantum_fb15k237_label_desc
++ export SLURM_JOB_NAME=quantum_stacking_quantum_fb15k237_label_desc
++ SLURM_JOB_NAME=quantum_stacking_quantum_fb15k237_label_desc
++ exec
+++ tee -a outputs/strongly_entangling_6q_quantum_stacking_quantum_fb15k237_label_desc/497463_quantum_stacking_quantum_fb15k237_label_desc_19-14-04.log
