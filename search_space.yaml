@@ -25,22 +25,22 @@ init_distribution:
 percentage_subject_predicate_low: 0.5
 percentage_subject_predicate_high: 0.5
 
-strongly_entangling_layers_low: 3
-strongly_entangling_layers_high: 3
+strongly_entangling_layers_low: 1
+strongly_entangling_layers_high: 1
 
 dropout_low: 0
-dropout_high: 10
-number_qubits_low: 2
-number_qubits_high: 2 #8
+dropout_high: 0
+number_qubits_low: 3
+number_qubits_high: 3
 
 #Trianing parameters
-epochs: 80
+epochs: 20
 
 batch_size_low: 6
-batch_size_high: 9
+batch_size_high: 6
 
-learning_rate_low: 0.01 #0.0001
-learning_rate_high: 0.01 #0.05
+learning_rate_low: 0.01
+learning_rate_high: 0.01
 
 loss_fn:
   - "mean_squared_error"
@@ -51,7 +51,7 @@ negative_samplers:
 #  - "basic"
 
 neg_per_pos_sample_low: 1
-neg_per_pos_sample_high: 1 #9
+neg_per_pos_sample_high: 1
 
 
 # Embedding parameters
@@ -72,5 +72,5 @@ nld_keys:
 data_set_name: "wn18rr"
 out_put_folder: ""
 custom_look_up_folder: "custom_look_up"
-n_trials: 100
+n_trials: 1
 base_line: None #"cosine_base_line"
