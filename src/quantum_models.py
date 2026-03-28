@@ -91,10 +91,10 @@ def three_step_circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> Prob
     # jax.debug.print("three_step shape {w}", w=weights.shape)
     # inputs
     # jax.debug.print("three_step inputs shape {i}", i=inputs.shape)
-    jax.debug.print("a three_step inputs shape {i}", i=inputs.shape)
-    jax.debug.print("0 three_step inputs shape[0] {i}", i=inputs[0].shape)
+    # jax.debug.print("a three_step inputs shape {i}", i=inputs.shape)
+    # jax.debug.print("0 three_step inputs shape[0] {i}", i=inputs[0].shape)
 
-    jax.debug.print("three_step inputs shape[1] {i}", i=inputs[-1].shape)
+    # jax.debug.print("three_step inputs shape[1] {i}", i=inputs[-1].shape)
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
     control(strongly_entangling_block, inputs[0], weights[0:1, ...], max_wire)

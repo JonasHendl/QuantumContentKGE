@@ -100,6 +100,7 @@ def identity_initialize_weights(
         prng_key=jax.random.PRNGKey(key),
         weights_path=config.weights_path,
         init_type=init_type,
+        layer_type=config.layer_type,
     )
 
     return weights
@@ -111,6 +112,7 @@ def initialize_identity_blocks(
     prng_key: jax.random.PRNGKey,
     weights_path: Optional[str] = None,
     init_type: Literal["uniform", "normal"] = "uniform",
+    layer_type: str = "strongly_entangling",
 ) -> jnp.ndarray:
     """
     Initialize weights for StronglyEntanglingLayers using the identity block strategy.
@@ -140,15 +142,22 @@ def initialize_identity_blocks(
     # Split PRNG key for different random operations
     key1, key2, key3 = jax.random.split(prng_key, 3)
 
-    # Get shapes
-    block_shape = qml.StronglyEntanglingLayers.shape(
-        n_layers=layers_per_block, n_wires=n_wires
-    )
+    # Get shapes and weight init fn based on layer type
+    if layer_type == "strongly_entangling":
+        block_shape = qml.StronglyEntanglingLayers.shape(n_layers=layers_per_block, n_wires=n_wires)
+        init_weights = init_parameter_weights_strongly
+        remaining_shape_fn = lambda n: qml.StronglyEntanglingLayers.shape(n_layers=n, n_wires=n_wires)
+    elif layer_type == "simplified_two_design":
+        block_shape = qml.SimplifiedTwoDesign.shape(n_layers=layers_per_block, n_wires=n_wires)
+        init_weights = init_parameter_weights_twos
+        remaining_shape_fn = lambda n: qml.SimplifiedTwoDesign.shape(n_layers=n, n_wires=n_wires)
+    else:
+        raise ValueError(f"Unsupported layer type: {layer_type}")
 
     def initialize_single_block(key: jax.random.PRNGKey) -> list:
         # Initialize first half of the block using specified distribution
         key1, key2 = jax.random.split(key)
-        first_half = init_parameter_weights[init_type](key1, block_shape)
+        first_half = init_weights[init_type](key1, block_shape)
 
         # Initialize second half to be the inverse of the first half
         second_half = make_negative(first_half)
@@ -164,9 +173,7 @@ def initialize_identity_blocks(
 
     # Handle remaining layers (if any)
     if remaining_layers > 0:
-        remaining_shape = qml.StronglyEntanglingLayers.shape(
-            n_layers=remaining_layers, n_wires=n_wires
-        )
+        remaining_shape = remaining_shape_fn(remaining_layers)
         # Use smaller range for remaining layer
         if init_type == "uniform":
             remaining_weights = jax.random.uniform(

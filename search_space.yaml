@@ -73,4 +73,5 @@ data_set_name: "wn18rr"
 out_put_folder: ""
 custom_look_up_folder: "custom_look_up"
 n_trials: 1
+n_eval_entities: 50
 base_line: None #"cosine_base_line"

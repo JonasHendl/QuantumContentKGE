@@ -4,8 +4,6 @@ import jax.numpy as jnp
 
 
 def mean_squared_error(prediction, ground_truth):
-    if None in prediction or None in ground_truth:
-        logging.info(f"Input is None: prediction={prediction}, ground_truth={ground_truth}")
     return jnp.mean((prediction - ground_truth) ** (2 * 1))
 
 

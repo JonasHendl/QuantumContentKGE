@@ -68,7 +68,7 @@ def run_trial(trial, config):
         train_loss = trainer.train_epoch(epoch)
         trial.set_user_attr(f"train_loss_{epoch}", train_loss)
         # if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
-        if epoch % 25 == 0:
+        if epoch % 5 == 0:
             _metrics, times_triples_sampled, stop_study = rank_eval_pipeline(
                 trainer.model,
                 trainer.kg,
