@@ -5,7 +5,7 @@ from typing import Literal, Optional, Tuple
 import jax
 import jax.numpy as jnp
 import pennylane as qml
-from jaxlib.xla_extension import ArrayImpl
+from jax import Array as ArrayImpl
 
 # Dictionary mapping initialization types to their corresponding functions
 init_parameter_weights_twos = {

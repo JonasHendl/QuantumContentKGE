@@ -4,7 +4,7 @@ from functools import partial
 import jax
 import jax.numpy as jnp
 from jax import vmap
-from jaxlib.xla_extension import ArrayImpl
+from jax import Array as ArrayImpl
 from src.aggregation_functions import aggregation_fns, no_aggregation
 from src.dataclasses import TrainingConfig, create_aggregation_config
 from src.init_quantum_weights import identity_initialize_weights, initialization_fns
@@ -153,9 +153,11 @@ class QuantumSimulation:
         inputs: ArrayImpl,
         weights,
         dropout=0.0,
-        rng_keys=jax.random.PRNGKey(0),
+        rng_keys=None,
     ) -> ArrayImpl:
         """Inputs shape batch_size, 3"""
+        if rng_keys is None:
+            rng_keys = jax.random.PRNGKey(0)
         # logging.info(f"inputs shape: {inputs.shape}")
         if self.aggregation_fn == no_aggregation:
             # print("No aggregation")
