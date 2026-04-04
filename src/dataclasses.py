@@ -40,6 +40,7 @@ class TrainingConfig(BaseModel):
     weights_path: Optional[str] = None
     epochs: int
     batch_size: int
+    micro_batch_size: Optional[int] = None
     loss_fn: str
     negative_sampler: str
     look_up_file: dict[str, str]

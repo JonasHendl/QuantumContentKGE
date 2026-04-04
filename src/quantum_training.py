@@ -1,4 +1,5 @@
 import logging
+import math
 import time
 
 import jax
@@ -169,15 +170,42 @@ class QuantumTraining:
         batches = generate_batches(data, self.config.batch_size)
         # _ = check_for_leakage(self.kg.testing.mapped_triples, data)
 
+        micro_bs = self.config.micro_batch_size
+
         for batch in batches:
             batch = jax.device_put(batch)
             inputs, labels = batch[:, :-1], batch[:, -1]
-            self.rng_key, batch_key = jax.random.split(self.rng_key)
-            #jax.debug.print("inputs {x}", x=inputs)
             weights = self.model.weights
-            loss, grads = jax.value_and_grad(self.loss_fn)(
-                weights, inputs, labels, batch_key
-            )
+
+            if micro_bs is None or micro_bs >= inputs.shape[0]:
+                # Original path: single forward/backward over the full batch
+                self.rng_key, batch_key = jax.random.split(self.rng_key)
+                loss, grads = jax.value_and_grad(self.loss_fn)(
+                    weights, inputs, labels, batch_key
+                )
+            else:
+                # Gradient accumulation over micro-batches
+                n_micro = math.ceil(inputs.shape[0] / micro_bs)
+                accumulated_grads = jax.tree.map(jnp.zeros_like, weights)
+                total_loss = 0.0
+
+                for mb_idx in range(n_micro):
+                    start = mb_idx * micro_bs
+                    end = min(start + micro_bs, inputs.shape[0])
+                    mb_inputs = inputs[start:end]
+                    mb_labels = labels[start:end]
+                    self.rng_key, mb_key = jax.random.split(self.rng_key)
+
+                    mb_loss, mb_grads = jax.value_and_grad(self.loss_fn)(
+                        weights, mb_inputs, mb_labels, mb_key
+                    )
+                    accumulated_grads = jax.tree.map(
+                        lambda a, g: a + g / n_micro, accumulated_grads, mb_grads
+                    )
+                    total_loss += mb_loss / n_micro
+
+                loss = total_loss
+                grads = accumulated_grads
 
             updates, self.opt_state = self.optimizer.update(
                 grads, self.opt_state, weights

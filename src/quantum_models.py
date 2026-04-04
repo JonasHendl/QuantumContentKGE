@@ -65,7 +65,13 @@ def control(block, features, weights, max_wire, condition=True, ancilla_qubit=[0
     )()
 
 
-dev = qml.device("default.qubit", wires=[*range(0, 9)])
+_device_cache = {}
+
+def _get_device(n_wires):
+    """Get or create a cached PennyLane device with the given number of wires."""
+    if n_wires not in _device_cache:
+        _device_cache[n_wires] = qml.device("default.qubit", wires=list(range(n_wires)))
+    return _device_cache[n_wires]
 
 
 def _dropout(weights, dropout_rate, rng_keys):
@@ -83,22 +89,16 @@ def _dropout(weights, dropout_rate, rng_keys):
         dropout_layers.append(dropout_sublayer)
     return dropout_layers
 
-@partial(jax.jit, static_argnames=["max_wire"])
-@qml.qnode(dev, interface="jax-jit")
-def three_step_circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> ProbabilityMP:
+
+# --- Circuit implementations (pure quantum operations) ---
+
+def _three_step_circuit_impl(inputs, weights, max_wire, rng_keys, dropout=0.0):
     weights = jnp.concatenate([weights[0], weights[1], weights[2]], axis=0)
     weights = quantum_circuit_dropout(weights, dropout, rng_keys)
-    # jax.debug.print("three_step shape {w}", w=weights.shape)
-    # inputs
-    # jax.debug.print("three_step inputs shape {i}", i=inputs.shape)
-    # jax.debug.print("a three_step inputs shape {i}", i=inputs.shape)
-    # jax.debug.print("0 three_step inputs shape[0] {i}", i=inputs[0].shape)
-
-    # jax.debug.print("three_step inputs shape[1] {i}", i=inputs[-1].shape)
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
     control(strongly_entangling_block, inputs[0], weights[0:1, ...], max_wire)
-    control(strongly_entangling_layers, inputs[0], weights[1:2, ...], max_wire) # the inputs [0] does nothing here. I just want to use the same function signature as for the block
+    control(strongly_entangling_layers, inputs[0], weights[1:2, ...], max_wire)
     control(
         strongly_entangling_block,
         inputs[-1],
@@ -109,17 +109,12 @@ def three_step_circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> Prob
     qml.Hadamard(wires=ancilla_qubit)
     return qml.probs(wires=[0])
 
-@partial(jax.jit, static_argnames=["max_wire"])
-@qml.qnode(dev, interface="jax-jit")
-def fqce_circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> ProbabilityMP:
+def _fqce_circuit_impl(inputs, weights, max_wire, rng_keys, dropout=0.0):
     weights = jnp.concatenate([weights[0], weights[1], weights[2]], axis=0)
     weights = quantum_circuit_dropout(weights, dropout, rng_keys)
-    # jax.debug.print("fqce weights shape {w}", w=weights.shape)
-    # inputs
-    # jax.debug.print("fqce inputs shape {i}", i=inputs.shape)
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
-    control(strongly_entangling_layers, inputs[0], weights[0:1, ...], max_wire)  # the inputs [0] does nothing here.
+    control(strongly_entangling_layers, inputs[0], weights[0:1, ...], max_wire)
     control(strongly_entangling_layers, inputs[0], weights[1:2, ...], max_wire)
     control(
         strongly_entangling_layers,
@@ -131,14 +126,9 @@ def fqce_circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> Probabilit
     qml.Hadamard(wires=ancilla_qubit)
     return qml.probs(wires=[0])
 
-
-@partial(jax.jit, static_argnames=["max_wire"])
-@qml.qnode(dev, interface="jax-jit")
-def circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> ProbabilityMP:
-
+def _circuit_impl(inputs, weights, max_wire, rng_keys, dropout=0.0):
     weights = jnp.concatenate([weights[0], weights[1]], axis=0)
     weights = quantum_circuit_dropout(weights, dropout, rng_keys)
-
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
     control(strongly_entangling_block, inputs[0], weights[0:1, ...], max_wire)
@@ -152,17 +142,10 @@ def circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> ProbabilityMP:
     qml.Hadamard(wires=ancilla_qubit)
     return qml.probs(wires=[0])
 
-
-@partial(jax.jit, static_argnames=["max_wire"])
-@qml.qnode(dev, interface="jax-jit")
-def efficient_circuit(
-    inputs, weights, max_wire, rng_keys, dropout=0.0
-) -> ProbabilityMP:
+def _efficient_circuit_impl(inputs, weights, max_wire, rng_keys, dropout=0.0):
     weights = quantum_circuit_dropout(weights, dropout, rng_keys)
-
     ancilla_qubit = [0]
     qml.Hadamard(wires=ancilla_qubit)
-
     control(efficient_block, inputs[0], weights[0], max_wire)
     control(
         efficient_block,
@@ -173,6 +156,40 @@ def efficient_circuit(
     )
     qml.Hadamard(wires=ancilla_qubit)
     return qml.probs(wires=[0])
+
+
+# --- Cached QNode builders (dynamic device + checkpoint + jit) ---
+
+_qnode_cache = {}
+
+def _build_qnode(impl_fn, max_wire, cache_key):
+    """Build a JIT-compiled, checkpointed QNode for the given wire count."""
+    if cache_key not in _qnode_cache:
+        n_wires = max_wire + 1  # +1 for ancilla qubit
+        dev = _get_device(n_wires)
+        qnode = qml.qnode(dev, interface="jax-jit", diff_method="backprop")(impl_fn)
+        # static_argnums=2 -> max_wire (index 2) must be concrete during checkpoint tracing
+        _qnode_cache[cache_key] = jax.jit(
+            jax.checkpoint(qnode, static_argnums=(2,)),
+            static_argnames=["max_wire"],
+        )
+    return _qnode_cache[cache_key]
+
+def three_step_circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> ProbabilityMP:
+    fn = _build_qnode(_three_step_circuit_impl, max_wire, ("three_step", max_wire))
+    return fn(inputs, weights, max_wire, rng_keys, dropout)
+
+def fqce_circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> ProbabilityMP:
+    fn = _build_qnode(_fqce_circuit_impl, max_wire, ("fqce", max_wire))
+    return fn(inputs, weights, max_wire, rng_keys, dropout)
+
+def circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> ProbabilityMP:
+    fn = _build_qnode(_circuit_impl, max_wire, ("circuit", max_wire))
+    return fn(inputs, weights, max_wire, rng_keys, dropout)
+
+def efficient_circuit(inputs, weights, max_wire, rng_keys, dropout=0.0) -> ProbabilityMP:
+    fn = _build_qnode(_efficient_circuit_impl, max_wire, ("efficient", max_wire))
+    return fn(inputs, weights, max_wire, rng_keys, dropout)
 
 
 circuit_fns = {
