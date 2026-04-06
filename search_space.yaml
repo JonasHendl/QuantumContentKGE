@@ -3,7 +3,7 @@ experiment_name: "local_test"
 model: "quantum" # "quantum" neural_baseline new_neural_baseline
 circuit_type:  "three_step" # efficient  strongly_entangling three_step fqce
 layer_type: "strongly_entangling"# simplified_two_design strongly_entangling
-aggregation_fn: "entire_triple"
+aggregation_fn: "nlm_join_quantum"
   # "entire_triple"
 # no_aggregation
 #  "additive_quantum"
