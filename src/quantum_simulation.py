@@ -4,13 +4,57 @@ from functools import partial
 import jax
 import jax.numpy as jnp
 from jax import vmap
-from jaxlib.xla_extension import ArrayImpl
+from jax import Array as ArrayImpl
 from src.aggregation_functions import aggregation_fns, no_aggregation
 from src.dataclasses import TrainingConfig, create_aggregation_config
 from src.init_quantum_weights import identity_initialize_weights, initialization_fns
 from src.model_utils import _map_id_to_embedding, _sort_embeddings, ids_to_embeddings
 from src.utils import read_json
 from src.quantum_models import circuit_fns
+
+def determine_weights(input_ids: jnp.ndarray, weights: jnp.ndarray) -> jnp.ndarray:
+    """
+    input_ids: jnp.array of shape (batch_size,) with integer IDs
+    weights: jnp.array of shape (num_ids, D) containing weight vectors
+    returns: jnp.array of shape (batch_size, D)
+    """
+    return weights[input_ids.astype(jnp.int32)]
+
+def determine_inputs_to_weights(
+    inputs: jnp.ndarray,
+    all_weights: list[jnp.ndarray, jnp.ndarray, jnp.ndarray]
+) -> tuple[jnp.ndarray, jnp.ndarray, jnp.ndarray]:
+    """
+    inputs: shape (3, batch_size)
+    all_weights: list of 3 weight arrays [head_weights, relation_weights, tail_weights]
+    returns: tuple of three arrays (head_weights, relation_weights, tail_weights)
+    """
+    inputs_head = inputs[:, 0]
+    inputs_relation = inputs[:, 1]
+    inputs_tail = inputs[:, 2]
+    head_weights = determine_weights(inputs_head, all_weights[0])
+    relation_weights = determine_weights(inputs_relation, all_weights[1])
+    tail_weights = determine_weights(inputs_tail, all_weights[2])
+
+    return head_weights, relation_weights, tail_weights
+
+def dict_to_array(weight_dict):
+    """
+    Convert a dictionary of weights to a single array, handling missing indices.
+    Assumes indices start at 0 and go up to max_id.
+    """
+    max_id = max(weight_dict.keys())
+    vector_shape = weight_dict.get(0).shape # Get size of weight vectors
+    #jax.debug.print("max_id {id}, vector_size {size}", id=max_id, size=vector_shape)
+    # Initialize weights array with zeros
+    weights = jnp.zeros((max_id + 1,) + vector_shape)
+   # jax.debug.print("weights {w}", w=weights)
+
+    # Fill in the known weights
+    for idx, weight in weight_dict.items():
+        weights = weights.at[idx].set(jnp.array(weight))
+
+    return weights
 
 
 def calc_prob_spo(probs):
@@ -38,11 +82,38 @@ class QuantumSimulation:
         initialization_fn = initialization_fns.get(
             config.init_strategy, identity_initialize_weights
         )
-        self.weights = self.initialize_head_tail_weights(
-            lambda *args, **kwargs: initialization_fn(
-                *args, **kwargs, init_type=config.init_distribution
+        if config.circuit_type in ["three_step", "fqce"] :
+            logging.info("three step circuit weights initialization")
+            head_weights = {}
+            for id in self.id_to_entity.keys():
+                id = int(id)
+                head_weights[id] = initialization_fn(
+                    config, self.max_wire, key=id, init_type=config.init_distribution
+                )
+            relation_weights = {}
+            for id in self.id_to_relation.keys():
+                id = int(id)
+                relation_weights[id] = initialization_fn(
+                    config, self.max_wire, key=int(id), init_type=config.init_distribution
+                )
+            tail_weights = {}
+            for id in self.id_to_entity.keys():
+                id = int(id)
+                tail_weights[id] = initialization_fn(
+                    config, self.max_wire, key=int(id), init_type=config.init_distribution
+                )
+            # logging.info(f"shape of head_weights: {head_weights[0].shape}")
+            head_weights = dict_to_array(head_weights)
+            relation_weights = dict_to_array(relation_weights)
+            tail_weights = dict_to_array(tail_weights)
+
+            self.weights = [head_weights, relation_weights, tail_weights]
+        else:
+            self.weights = self.initialize_head_tail_weights(
+                lambda *args, **kwargs: initialization_fn(
+                    *args, **kwargs, init_type=config.init_distribution
+                )
             )
-        )
 
         self.sorted_ids, self.sorted_embeddings = _sort_embeddings(self.id_to_entity)
         self.sorted_relation_ids, self.sorted_relation_embeddings = _sort_embeddings(
@@ -82,21 +153,27 @@ class QuantumSimulation:
         inputs: ArrayImpl,
         weights,
         dropout=0.0,
-        rng_keys=jax.random.PRNGKey(0),
+        rng_keys=None,
     ) -> ArrayImpl:
         """Inputs shape batch_size, 3"""
-
+        if rng_keys is None:
+            rng_keys = jax.random.PRNGKey(0)
+        # logging.info(f"inputs shape: {inputs.shape}")
+        if self.aggregation_fn == no_aggregation:
+            # print("No aggregation")
+            weights = determine_inputs_to_weights(inputs, weights)
+            # jax.debug.print("weights shape {w}", w=weights[0].shape)
+            # inputs shape
+            # jax.debug.print("inputs shape {i}", i=inputs.shape)
         inputs = ids_to_embeddings(
             inputs, self.map_entity_id_to_embedding, self.map_relation_id_to_embedding
         )
-
-        subject_predicate, object_ = self.aggregation_fn(
+        aggregated_inputs = self.aggregation_fn(
             inputs, config=self.aggregation_config
         )
         # logging.info(subject_predicate)
-        aggregated_inputs = jnp.stack((subject_predicate, object_), axis=1)
+
         # aggregated_inputs shape batch_size, 2, number_qubits
-        # logging.info(aggregated_inputs)
         '''if self.aggregated_inputs is None:
             self.aggregated_inputs = aggregated_inputs
         else:
@@ -107,12 +184,15 @@ class QuantumSimulation:
             return batched_dot_product(
                 aggregated_inputs[:, 0, :], aggregated_inputs[:, 1, :]
             )
-
         dropout_keys = jax.random.split(rng_keys, inputs.shape[0])
-        expanded_circuit = vmap(self.circuit, in_axes=(0, None, None, 0, None))
+        if self.aggregation_fn == no_aggregation:
+            expanded_circuit = vmap(self.circuit, in_axes=(0, 0, None, 0, None))
+        else:
+            expanded_circuit = vmap(self.circuit, in_axes=(0, None, None, 0, None))
         probs = expanded_circuit(
-            aggregated_inputs, weights, self.max_wire, dropout_keys, dropout
+            aggregated_inputs, weights, self.max_wire, dropout_keys, dropout #change the index from 1 to -1 in the functions
         )  # if some dim suddenly is not right check here: in_axes=(0, None, None, 0, None))
+        probs = jnp.squeeze(probs)
         return calc_prob_spo(probs)
 
     """def draw_circuit(self) -> None:

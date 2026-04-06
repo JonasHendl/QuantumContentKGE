@@ -1,6 +1,5 @@
 import logging
 
-import jax.numpy as jnp
 import numpy as np
 from tqdm import tqdm
 
@@ -124,6 +123,9 @@ def realistic_rank_triple(model, true_triple_to_eval, all_unique_entities, all_k
         model, evaluation_triples, batch_size
     )
     score = evaluation_triples_scores[0]
+    # print("score", score)
+    # print("evaluation_triples_scores", evaluation_triples_scores)
+
     if score is None or np.isnan(score):
         raise InvalidScoreError("Score is None or NaN")
 

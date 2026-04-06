@@ -1,2 +1,0 @@
-study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
-local_test,wn18rr,quantum,52.44,16194.0,6.175126590095097e-05,0.0,0.0,0.0

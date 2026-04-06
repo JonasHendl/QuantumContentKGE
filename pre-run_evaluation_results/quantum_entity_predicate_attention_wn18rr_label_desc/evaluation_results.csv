@@ -1,2 +1,0 @@
-study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
-quantum_entity_predicate_attention_wn18rr_label_desc,wn18rr,quantum,8965.405,29.0,0.8606965174129353,0.86,0.86,0.86

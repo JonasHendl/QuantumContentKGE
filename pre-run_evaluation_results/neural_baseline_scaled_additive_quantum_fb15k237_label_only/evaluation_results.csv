@@ -1,2 +1,0 @@
-study_name,data_set,model,best_value,MR,MRR,Hits@1,Hits@3,Hits@10
-neural_baseline_scaled_additive_quantum_fb15k237_label_only,fb15k237,neural_baseline,1.0,1.0,1.0,1.0,1.0,1.0

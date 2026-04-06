@@ -40,6 +40,7 @@ class TrainingConfig(BaseModel):
     weights_path: Optional[str] = None
     epochs: int
     batch_size: int
+    micro_batch_size: Optional[int] = None
     loss_fn: str
     negative_sampler: str
     look_up_file: dict[str, str]
@@ -69,7 +70,7 @@ class SearchSpace(BaseModel):
     strongly_entangling_layers_high: int
     dropout_low: float
     dropout_high: float
-    number_qubits_low: int
+    number_qubits_low: int #number of qubits used for the circuit NOT counting the ancilla bit
     number_qubits_high: int
 
     epochs: int

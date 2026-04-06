@@ -3,10 +3,12 @@ import logging
 from functools import partial
 
 import jax
-
+import warnings
+warnings.filterwarnings('ignore')
 jax.config.update("jax_enable_x64", False)
+# jax.config.update("jax_disable_jit", True)
 import joblib
-from py3nvml.py3nvml import *
+import os
 
 from src.hpo_objective import dryrun_w_max_param_config, objective
 from src.utils import create_directories, load_search_space, setup_study

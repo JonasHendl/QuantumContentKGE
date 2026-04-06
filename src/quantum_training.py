@@ -1,4 +1,5 @@
 import logging
+import math
 import time
 
 import jax
@@ -27,7 +28,7 @@ def dry_run_trial(config) -> float:
         trainer.model,
         trainer.kg,
         n_triples=5,
-        n_evaluation_entities=config.n_eval_entities,
+        n_evaluation_entities=5,
         batch_size=5000,
     )
     starting_time = time.time()
@@ -68,17 +69,18 @@ def run_trial(trial, config):
         train_loss = trainer.train_epoch(epoch)
         trial.set_user_attr(f"train_loss_{epoch}", train_loss)
         # if eval_epoch(epoch, max_epoch=trainer.config.epochs - 1):
-        if epoch % 2 == 0:
+        if epoch % 5 == 0:
             _metrics, times_triples_sampled, stop_study = rank_eval_pipeline(
                 trainer.model,
                 trainer.kg,
-                n_triples=50,
+                n_triples=200,
                 n_evaluation_entities=config.n_eval_entities,
             )
             target = calc_progressive_eval_target_value(times_triples_sampled, intermediate_value)
-            trainer.report_rank_based_metrics(trial, _metrics)
+            trainer.report_rank_based_metrics("train", trial, _metrics)
             intermediate_value = _metrics["MR"]
             logging.info(f"target: {target}")
+            trainer.report_rank_based_metrics("eval", trial, _metrics)
 
         trial.report(target, epoch)
         if best_times_triples_sampled < times_triples_sampled or (intermediate_value < best_intermediate_value and best_times_triples_sampled == times_triples_sampled):
@@ -93,6 +95,7 @@ def run_trial(trial, config):
             trial.set_user_attr("best_times_triples_sampled", best_times_triples_sampled)
             trial.set_user_attr("best_weights", trainer.model.serialized_weights)
             logging.info(f"Number of times new triples sampled: {times_triples_sampled}")
+            trainer.report_rank_based_metrics("best", trial, _metrics)
             if stop_study:
                 logging.info("Stopping study, because perfect score achieved!")
                 trial.study.set_user_attr('perfect_on_eval', True)
@@ -124,7 +127,7 @@ class QuantumTraining:
             self.model = QuantumSimulation(
                 config,
             )
-
+        self.model.initial_weights = self.model.weights
         self.optimizer = optax.adam(config.learning_rate)
         self.opt_state = self.optimizer.init(self.model.weights)
         self.cost_fn = loss_fns[config.loss_fn]
@@ -160,37 +163,70 @@ class QuantumTraining:
 
     def train_epoch(self, epoch, is_dry_run: bool = False) -> float:
         epoch_loss = []
+        #weights_changed = np.equal(self.model.weights[0], self.model.initial_weights[0])
+        #any_false = jnp.any(weights_changed == False)
+        #logging.info(f"weights changed: {any_false}")
         data = corrupt_triples(self.train_data, self.config)
         batches = generate_batches(data, self.config.batch_size)
         # _ = check_for_leakage(self.kg.testing.mapped_triples, data)
 
+        micro_bs = self.config.micro_batch_size
+
         for batch in batches:
             batch = jax.device_put(batch)
             inputs, labels = batch[:, :-1], batch[:, -1]
-            self.rng_key, batch_key = jax.random.split(self.rng_key)
-
             weights = self.model.weights
-            loss, grads = jax.value_and_grad(self.loss_fn)(
-                weights, inputs, labels, batch_key
-            )
+
+            if micro_bs is None or micro_bs >= inputs.shape[0]:
+                # Original path: single forward/backward over the full batch
+                self.rng_key, batch_key = jax.random.split(self.rng_key)
+                loss, grads = jax.value_and_grad(self.loss_fn)(
+                    weights, inputs, labels, batch_key
+                )
+            else:
+                # Gradient accumulation over micro-batches
+                n_micro = math.ceil(inputs.shape[0] / micro_bs)
+                accumulated_grads = jax.tree.map(jnp.zeros_like, weights)
+                total_loss = 0.0
+
+                for mb_idx in range(n_micro):
+                    start = mb_idx * micro_bs
+                    end = min(start + micro_bs, inputs.shape[0])
+                    mb_inputs = inputs[start:end]
+                    mb_labels = labels[start:end]
+                    self.rng_key, mb_key = jax.random.split(self.rng_key)
+
+                    mb_loss, mb_grads = jax.value_and_grad(self.loss_fn)(
+                        weights, mb_inputs, mb_labels, mb_key
+                    )
+                    accumulated_grads = jax.tree.map(
+                        lambda a, g: a + g / n_micro, accumulated_grads, mb_grads
+                    )
+                    total_loss += mb_loss / n_micro
+
+                loss = total_loss
+                grads = accumulated_grads
 
             updates, self.opt_state = self.optimizer.update(
                 grads, self.opt_state, weights
             )
-
             self.model.weights = optax.apply_updates(weights, updates)
 
             epoch_loss.append(loss)
             if is_dry_run:
                 break
         logging.info(f"Epoch {epoch}  Train loss: {np.mean(epoch_loss)}")
+        #check if weights are updated compared to self.model.initial_weights
+        #weights_changed = np.equal(self.model.weights[0], self.model.initial_weights[0])
+        #any_false = jnp.any(weights_changed == False)
+       # logging.info(f"weights changed: {any_false}")
         return float(np.mean(epoch_loss))
 
-    def report_rank_based_metrics(self, trial, metrics):
+    def report_rank_based_metrics(self, train_eval_best, trial, metrics):
         logging.info(f"Metrics: {metrics}")
-        trial.set_user_attr("MR", metrics["MR"])
-        trial.set_user_attr("MRR", metrics["MRR"])
-        trial.set_user_attr("Hits@1", metrics["Hits@1"])
-        trial.set_user_attr("Hits@3", metrics["Hits@3"])
-        trial.set_user_attr("Hits@10", metrics["Hits@10"])
+        trial.set_user_attr(f"{train_eval_best}_MR", metrics["MR"])
+        trial.set_user_attr(f"{train_eval_best}_MRR", metrics["MRR"])
+        trial.set_user_attr(f"{train_eval_best}_Hits@1", metrics["Hits@1"])
+        trial.set_user_attr(f"{train_eval_best}_Hits@3", metrics["Hits@3"])
+        trial.set_user_attr(f"{train_eval_best}_Hits@10", metrics["Hits@10"])
         return metrics

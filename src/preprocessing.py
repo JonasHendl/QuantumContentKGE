@@ -312,7 +312,7 @@ class CreateEmbeddingLookupTable:
                 entity_embeddings[model][_id] for _id in entity_train_unique_ids
             ]
             rel_training_embeddings = [
-                entity_embeddings[model][_id] for _id in relation_train_unique_ids
+                relation_embeddings[model][_id] for _id in relation_train_unique_ids
             ]
             joint_embeddings = ent_training_embeddings + rel_training_embeddings
             self.reduce_embeddings(
